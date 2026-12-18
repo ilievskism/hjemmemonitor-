@@ -140,6 +140,7 @@
   const NET = { peer: null, hub: null, conns: {}, online: [], queue: LS.get('queue', []), retryT: null };
   const peerIdOf = dev => 'fa' + CFG.fam + (dev === 'hub' ? 'hub' : 'd' + dev);
   const IMG = {};   // bildebuffer i minnet
+  const SESSION = rid(6);   // ny for hver gang appen åpnes – så en «våknet» telefon blir ringt på nytt
 
   // Store meldinger deles opp i biter, så de kommer gjennom i gamle Safari
   const CH = 14000, partial = {};
@@ -200,7 +201,11 @@
     p.on('open', () => { if (CFG.hub) { setNet(true); pushPresence(); } else connectHub(); });
     p.on('connection', conn => { if (CFG.hub) hubAccept(conn); });
     p.on('call', onIncomingCall);
-    p.on('disconnected', () => restart(4000));
+    p.on('disconnected', () => {
+      setNet(false);
+      setTimeout(() => { if (NET.peer !== p || p.destroyed) return; try { p.reconnect(); } catch (e) { restart(3000); } }, 800);
+      setTimeout(() => { if (NET.peer === p && p.disconnected) restart(2000); }, 15000);
+    });
     p.on('error', e => {
       if (e.type === 'peer-unavailable') { setNet(false, L('Hjemme-iPaden er ikke på', 'Домашниот iPad не е вклучен')); clearTimeout(NET.retryT); NET.retryT = setTimeout(connectHub, 10000); }
       else if (e.type === 'unavailable-id') restart(12000);
@@ -216,7 +221,7 @@
   }
   function hubMsg(conn, m) {
     if (m.t === 'hello') {
-      conn._dev = String(m.dev || ''); conn._member = String(m.member || '');
+      conn._dev = String(m.dev || ''); conn._member = String(m.member || ''); conn._sess = String(m.sess || rid(4));
       const old = NET.conns[conn._dev]; if (old && old !== conn) { try { old.close(); } catch (e) {} }
       NET.conns[conn._dev] = conn;
       sendObj(conn, { t: 'state', s: S });
@@ -237,7 +242,7 @@
   function broadcast(obj) { Object.keys(NET.conns).forEach(d => sendObj(NET.conns[d], obj)); }
   function deliver(dev, msg) { if (dev === 'hub') { handleRelay(msg); return; } const c = NET.conns[dev]; if (c) sendObj(c, { t: 'relay', msg: msg }); }
   function pushPresence() {
-    NET.online = [{ dev: 'hub', member: CFG.member }].concat(Object.keys(NET.conns).map(d => ({ dev: d, member: NET.conns[d]._member })));
+    NET.online = [{ dev: 'hub', member: CFG.member, sess: SESSION }].concat(Object.keys(NET.conns).map(d => ({ dev: d, member: NET.conns[d]._member, sess: NET.conns[d]._sess })));
     broadcast({ t: 'presence', online: NET.online });
     onPresence();
   }
@@ -248,7 +253,7 @@
     const c = NET.peer.connect(peerIdOf('hub'), { reliable: true, serialization: 'json' });
     c.on('open', () => {
       NET.hub = c; setNet(true);
-      sendObj(c, { t: 'hello', dev: CFG.dev, member: CFG.member || '' });
+      sendObj(c, { t: 'hello', dev: CFG.dev, member: CFG.member || '', sess: SESSION });
       NET.queue.forEach(op => sendObj(c, { t: 'op', op: op }));
       NET.lastPong = Date.now();
     });
@@ -275,6 +280,15 @@
     sendObj(NET.hub, { t: 'ping' });
     if (Date.now() - (NET.lastPong || 0) > 40000) { const c = NET.hub; NET.hub = null; try { c.close(); } catch (e) {} NET.online = []; setNet(false); onPresence(); clearTimeout(NET.retryT); NET.retryT = setTimeout(connectHub, 2000); }
   }, 15000);
+  function wake() {
+    if (!CFG || !NET.peer) return;
+    if (NET.peer.disconnected && !NET.peer.destroyed) { try { NET.peer.reconnect(); } catch (e) {} }
+    else if (!CFG.hub && !NET.hub) { clearTimeout(NET.retryT); connectHub(); }
+    else if (!CFG.hub && NET.hub) sendObj(NET.hub, { t: 'ping' });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('focus', wake);
   function relay(dev, msg) {
     if (CFG.hub) deliver(dev, Object.assign({}, msg, { fromDev: 'hub' }));
     else sendObj(NET.hub, { t: 'relay', to: dev, msg: msg });
@@ -352,7 +366,7 @@
     const m = memberById(memberId);
     const homeIds = S.members.filter(x => x.role === 'home').map(x => x.id);
     const targets = m && (m.role === 'kid' || m.role === 'home') ? homeIds : [memberId];
-    return NET.online.filter(o => targets.indexOf(o.member) >= 0 && o.dev !== (CFG.hub ? 'hub' : CFG.dev)).map(o => o.dev);
+    return NET.online.filter(o => targets.indexOf(o.member) >= 0 && o.dev !== (CFG.hub ? 'hub' : CFG.dev));
   }
   function pushTargets(memberId) {
     const m = memberById(memberId);
@@ -375,18 +389,20 @@
     ringtone(true, true);
     CALL.timer = setTimeout(() => { if (CALL && CALL.state !== 'live') endCall(L('Ingen svarte', 'Никој не одговори')); }, 75000);
   }
-  function placeCall(dev) {
-    const A = CALL;
-    if (!A || A.calls[dev] || !A.local || !NET.peer) return;
+  function placeCall(o) {
+    const A = CALL, dev = o.dev, key = dev + ':' + (o.sess || '');
+    if (!A || A.calls[key] || !A.local || !NET.peer || A.state === 'live') return;
+    // En eldre (sovende) økt på samme enhet legges på før vi ringer den nye
+    Object.keys(A.calls).forEach(k => { if (k.split(':')[0] === dev) { try { A.calls[k].close(); } catch (e) {} delete A.calls[k]; } });
     const mc = NET.peer.call(peerIdOf(dev), A.local, { metadata: { cid: A.cid, from: CFG.member, fromDev: CFG.hub ? 'hub' : CFG.dev, video: A.video } });
     if (!mc) return;
-    A.calls[dev] = mc;
+    A.calls[key] = mc;
     setCallStatus(L('Ringer …', 'Ѕвони …'));
     mc.on('stream', s => {
       if (CALL !== A) return;
       if (A.state === 'live' && A.peerDev !== dev) return;
       A.state = 'live'; A.peerDev = dev; A.mc = mc; ringtone(false);
-      Object.keys(A.calls).forEach(d => { if (d !== dev) { try { A.calls[d].close(); } catch (e) {} relay(d, { t: 'cancel', cid: A.cid }); } });
+      Object.keys(A.calls).forEach(k => { if (k !== key) { try { A.calls[k].close(); } catch (e) {} relay(k.split(':')[0], { t: 'cancel', cid: A.cid }); } });
       showRemote(s); callUI();
     });
     mc.on('close', () => { if (CALL === A && A.peerDev === dev) endCall(L('Samtalen er avsluttet', 'Разговорот заврши'), true); });
@@ -418,7 +434,7 @@
     if (msg && msg.t === 'nowatch') { toast(L('Kameraet hjemme er ikke startet', 'Камерата дома не е вклучена')); return; }
     if (!msg || !CALL || msg.cid !== CALL.cid) return;
     if (CALL.role === 'caller' && (msg.t === 'decline' || msg.t === 'busy')) {
-      const mc = CALL.calls[msg.fromDev]; if (mc) { try { mc.close(); } catch (e) {} delete CALL.calls[msg.fromDev]; }
+      Object.keys(CALL.calls).forEach(k => { if (k.split(':')[0] === msg.fromDev) { try { CALL.calls[k].close(); } catch (e) {} delete CALL.calls[k]; } });
       if (!Object.keys(CALL.calls).length && CALL.state !== 'live') endCall(msg.t === 'busy' ? L('Opptatt', 'Зафатено') : L('De kunne ikke svare nå', 'Не можат да одговорат сега'), true);
     } else if (msg.t === 'cancel' || msg.t === 'hangup') endCall(msg.t === 'cancel' ? '' : L('Samtalen er avsluttet', 'Разговорот заврши'), true);
   }
@@ -426,7 +442,7 @@
     const A = CALL; if (!A) return;
     CALL = null; ringtone(false); clearTimeout(A.timer);
     if (!remote) {
-      if (A.role === 'caller') Object.keys(A.calls || {}).forEach(d => relay(d, { t: d === A.peerDev ? 'hangup' : 'cancel', cid: A.cid }));
+      if (A.role === 'caller') Object.keys(A.calls || {}).forEach(k => { const d = k.split(':')[0]; relay(d, { t: d === A.peerDev ? 'hangup' : 'cancel', cid: A.cid }); });
       else if (A.role === 'callee') relay(A.peerDev, { t: A.state === 'incoming' ? 'decline' : 'hangup', cid: A.cid });
     }
     if (A.calls) Object.keys(A.calls).forEach(d => { try { A.calls[d].close(); } catch (e) {} });
@@ -1086,7 +1102,7 @@
     setNet(false);
     if (S) { render(); afterMember(); }
     else if (!CFG.hub) { show($('setup'), true); show($('setup1'), false); show($('setup2'), false); show($('setupJoining'), true); }
-    if (CFG.hub) { NET.online = [{ dev: 'hub', member: CFG.member }]; }
+    if (CFG.hub) { NET.online = [{ dev: 'hub', member: CFG.member, sess: SESSION }]; }
     clockTick(); setInterval(clockTick, 1000);
     weather(); setInterval(weather, 15 * 60000);
     departures(); setInterval(departures, 30000);
