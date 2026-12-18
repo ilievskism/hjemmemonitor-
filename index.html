@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fff6ec">
+<title>Familie</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Familie">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ===== Topp ===== -->
+<header id="top">
+  <h1 id="famName">Familie</h1>
+  <div id="netDot"><i></i><span></span></div>
+  <button id="gearBtn" aria-label="Innstillinger">⚙︎</button>
+</header>
+<div id="banner" class="hide"></div>
+
+<main>
+  <!-- Hjem -->
+  <section class="view on" id="v-home">
+    <div id="hello">
+      <div><div id="bigClock" class="hide"></div><h2 id="helloTxt"></h2><div class="mute" id="dateTxt"></div></div>
+      <div id="wxNow"></div>
+    </div>
+    <div class="card"><h2 data-no="Ring noen" data-mk="Повикај некого"></h2><div id="callGrid"></div></div>
+    <div class="card hide" id="watchCard">
+      <h2 data-no="Hjemme nå" data-mk="Дома сега"></h2>
+      <div id="watchRow" class="row">
+        <div class="grow"><b id="vaktTxt"></b><div class="small mute" id="lastAlert"></div></div>
+        <button class="btn blue" id="watchBtn" data-no="Se hjemme" data-mk="Види дома"></button>
+        <button class="btn" id="vaktBtn"></button>
+      </div>
+    </div>
+    <div id="homeCols">
+      <div>
+        <div class="card"><h2 data-no="I dag og i morgen" data-mk="Денес и утре"></h2><div id="homeEvents"></div></div>
+        <div class="card hide" id="wxCard"><h2 data-no="Været neste timer" data-mk="Времето следните часови"></h2><div class="wxH" id="wxHours"></div></div>
+      </div>
+      <div>
+        <div class="card" id="homeStarsCard"><h2 data-no="Stjerner" data-mk="Ѕвездички"></h2><div id="homeStars"></div></div>
+        <div class="card hide" id="depCard"><h2 id="depH"></h2><div id="depList"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chat -->
+  <section class="view" id="v-chat">
+    <div id="chatMore" class="hide" style="text-align:center"><button class="btn ghost small" id="chatMoreBtn" data-no="Vis eldre meldinger" data-mk="Покажи постари пораки"></button></div>
+    <div id="chatList"></div>
+  </section>
+
+  <!-- Lister -->
+  <section class="view" id="v-lists">
+    <div class="seg"><button data-list="shop" class="on" data-no="Handleliste" data-mk="Список за купување"></button><button data-list="todo" data-no="Gjøremål" data-mk="Задачи"></button></div>
+    <div class="card">
+      <div class="addRow"><input type="text" id="itemIn" autocomplete="off" data-ph-no="Legg til …" data-ph-mk="Додај …"><button class="btn pri" id="itemAdd">+</button></div>
+      <div class="optRow" id="todoOpts">
+        <select id="itemKid"></select>
+        <select id="itemStars"><option value="0">0 ⭐</option><option value="1">1 ⭐</option><option value="2">2 ⭐</option><option value="3">3 ⭐</option><option value="5">5 ⭐</option></select>
+      </div>
+    </div>
+    <div class="card"><div id="itemList"></div><div style="margin-top:10px"><button class="btn ghost small" id="clearDone" data-no="Fjern ferdige" data-mk="Избриши завршени"></button></div></div>
+  </section>
+
+  <!-- Kalender -->
+  <section class="view" id="v-cal">
+    <div class="card">
+      <h2 data-no="Legg til" data-mk="Додај"></h2>
+      <input type="text" id="evTitle" autocomplete="off" data-ph-no="Hva skjer?" data-ph-mk="Што се случува?">
+      <div class="chips" id="evChips"></div>
+      <div class="fgrid">
+        <input type="date" id="evDate">
+        <input type="time" id="evTime">
+      </div>
+      <div class="fgrid">
+        <select id="evWho"></select>
+        <button class="btn pri" id="evAdd" data-no="Lagre" data-mk="Зачувај"></button>
+      </div>
+    </div>
+    <div class="card"><div id="evList"></div></div>
+  </section>
+
+  <!-- Stjerner -->
+  <section class="view" id="v-stars">
+    <div id="starGrid"></div>
+    <div class="card"><h2 data-no="Siste stjerner" data-mk="Последни ѕвездички"></h2><div id="starLog"></div></div>
+  </section>
+</main>
+
+<!-- Chat-skriving -->
+<div id="composer" class="hide">
+  <button id="fromBtn" class="hide"></button>
+  <div id="stickers"></div>
+  <div class="row">
+    <button class="iconBtn" id="photoBtn" aria-label="Bilde">📷</button>
+    <button class="iconBtn" id="drawBtn" aria-label="Tegn">✏️</button>
+    <textarea id="msgIn" rows="1" class="grow" data-ph-no="Skriv en melding" data-ph-mk="Напиши порака"></textarea>
+    <button class="iconBtn pri" id="sendBtn" aria-label="Send">➤</button>
+  </div>
+  <input type="file" id="photoIn" accept="image/*" class="hide">
+</div>
+
+<!-- Faner -->
+<nav id="tabs">
+  <button data-v="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span data-no="Hjem" data-mk="Дома"></span></button>
+  <button data-v="chat"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.8A8 8 0 1 1 21 12z"/></svg><span data-no="Chat" data-mk="Чет"></span><i class="badge hide" id="chatBadge"></i></button>
+  <button data-v="lists"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span data-no="Lister" data-mk="Листи"></span></button>
+  <button data-v="cal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span data-no="Kalender" data-mk="Календар"></span></button>
+  <button data-v="stars"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span data-no="Stjerner" data-mk="Ѕвездички"></span></button>
+</nav>
+
+<!-- Innstillinger -->
+<div id="settings" class="sheet hide"><div class="in">
+  <div class="row"><h2 class="grow" data-no="Innstillinger" data-mk="Поставки"></h2><button class="btn pri" id="setClose" data-no="Ferdig" data-mk="Готово"></button></div>
+
+  <h3 data-no="Denne enheten" data-mk="Овој уред"></h3>
+  <div class="mem" id="meRow"></div>
+  <div class="fld"><label data-no="Språk" data-mk="Јазик"></label>
+    <select id="langSel"><option value="no">Norsk</option><option value="mk">Македонски</option></select></div>
+  <button class="btn" id="switchMe" data-no="Bytt person på denne enheten" data-mk="Смени личност на овој уред"></button>
+
+  <h3 data-no="Varsler på telefonen" data-mk="Известувања на телефонот"></h3>
+  <ol class="small" style="padding-left:20px;margin:6px 0">
+    <li data-no="Installer appen «ntfy» fra App Store eller Google Play." data-mk="Инсталирај ја апликацијата „ntfy“ од App Store или Google Play."></li>
+    <li data-no="Trykk +, og skriv inn emnet under. Trykk Subscribe." data-mk="Притисни +, внеси ја темата подолу. Притисни Subscribe."></li>
+  </ol>
+  <div class="row"><span class="code grow" id="myTopic"></span><button class="btn" id="copyTopic" data-no="Kopier" data-mk="Копирај"></button></div>
+  <div style="margin-top:8px"><button class="btn" id="testPush" data-no="Send testvarsel" data-mk="Испрати тест"></button></div>
+
+  <div id="famAdmin">
+    <h3 data-no="Familien" data-mk="Семејството"></h3>
+    <div class="fld"><label data-no="Navn på familien" data-mk="Име на семејството"></label><input type="text" id="famIn"></div>
+    <div id="memList"></div>
+    <button class="btn" id="addMem" data-no="+ Legg til person" data-mk="+ Додај личност"></button>
+  </div>
+
+  <div id="hubSet" class="hide">
+    <h3 data-no="Hjemme-iPaden" data-mk="Домашниот iPad"></h3>
+    <div class="tg"><span data-no="Varsle voksne ved bevegelse" data-mk="Извести возрасни при движење"></span><input type="checkbox" id="h_motionOn"></div>
+    <div class="fld"><label><span data-no="Følsomhet bevegelse" data-mk="Чувствителност движење"></span>: <b id="h_motionSensV"></b>/10</label><input type="range" min="1" max="10" id="h_motionSens" style="width:100%"></div>
+    <div class="tg"><span data-no="Varsle voksne ved lyd" data-mk="Извести возрасни при звук"></span><input type="checkbox" id="h_soundOn"></div>
+    <div class="fld"><label><span data-no="Følsomhet lyd" data-mk="Чувствителност звук"></span>: <b id="h_soundSensV"></b>/10</label><input type="range" min="1" max="10" id="h_soundSens" style="width:100%"></div>
+    <div class="tg"><span data-no="Demp skjermen om natten (22–06)" data-mk="Затемни екран ноќе (22–06)"></span><input type="checkbox" id="h_night"></div>
+    <div class="fld" style="margin-top:10px"><label data-no="Holdeplass for avganger (Entur)" data-mk="Постојка (Entur)"></label>
+      <input type="text" id="stopQ" autocomplete="off" data-ph-no="F.eks. Majorstuen" data-ph-mk="пр. Majorstuen"><div id="stopRes"></div><div class="small mute" id="stopNow"></div></div>
+  </div>
+
+  <h3 data-no="Om" data-mk="За"></h3>
+  <p class="small mute" id="aboutTxt"></p>
+  <button class="btn" id="reloadBtn" data-no="Start appen på nytt" data-mk="Рестартирај"></button>
+  <button class="btn ghost" id="leaveBtn" data-no="Fjern familien fra denne enheten" data-mk="Отстрани го семејството од уредот"></button>
+</div></div>
+
+<!-- Redigere person / invitere -->
+<div id="memSheet" class="sheet hide"><div class="in">
+  <div class="row"><h2 class="grow" id="memTitle"></h2><button class="btn" id="memClose" data-no="Lukk" data-mk="Затвори"></button></div>
+  <div class="fld"><label data-no="Navn" data-mk="Име"></label><input type="text" id="memName"></div>
+  <div class="fld"><label data-no="Bilde" data-mk="Слика"></label><div class="emo" id="memEmo"></div></div>
+  <div class="fgrid">
+    <div class="fld"><label data-no="Rolle" data-mk="Улога"></label><select id="memRole"></select></div>
+    <div class="fld"><label data-no="Språk" data-mk="Јазик"></label><select id="memLang"><option value="no">Norsk</option><option value="mk">Македонски</option></select></div>
+  </div>
+  <button class="btn pri" id="memSave" data-no="Lagre" data-mk="Зачувај"></button>
+  <button class="btn ghost" id="memDel" data-no="Slett" data-mk="Избриши"></button>
+  <div id="inviteBox">
+    <h3 data-no="Koble til en enhet" data-mk="Поврзи уред"></h3>
+    <p class="small" data-no="Skann QR-koden med kameraet på telefonen eller iPaden til denne personen. Eller send lenken (f.eks. på Viber til baba og dedo)." data-mk="Скенирај го QR-кодот со камерата на телефонот. Или испрати го линкот (на пр. на Viber)."></p>
+    <div class="qrWrap"><div id="qr"></div></div>
+    <p class="code" id="invLink" style="margin-top:10px"></p>
+    <button class="btn" id="copyInv" data-no="Kopier lenken" data-mk="Копирај линк"></button>
+    <p class="small mute" data-no="Alle med lenken kommer inn i familien. Del den bare med familien." data-mk="Секој со линкот влегува во семејството. Делете го само со семејството."></p>
+  </div>
+</div></div>
+
+<!-- Velg hvem du er -->
+<div id="whoSheet" class="sheet hide"><div class="in">
+  <h2 data-no="Hvem er du?" data-mk="Кој си ти?"></h2>
+  <div class="pick" id="whoPick"></div>
+</div></div>
+
+<!-- Stjerne-innstillinger -->
+<div id="goalSheet" class="sheet hide"><div class="in">
+  <h2 id="goalTitle"></h2>
+  <div class="fld"><label data-no="Hvor mange stjerner trengs?" data-mk="Колку ѕвездички се потребни?"></label><input type="number" id="goalN" min="1" max="500"></div>
+  <div class="fld"><label data-no="Premie" data-mk="Награда"></label><input type="text" id="goalPrize" data-ph-no="F.eks. kino, is, ny ball" data-ph-mk="пр. кино, сладолед"></div>
+  <button class="btn pri" id="goalSave" data-no="Lagre" data-mk="Зачувај"></button>
+  <button class="btn" id="goalReset" data-no="Premien er gitt – start på 0" data-mk="Наградата е дадена – од 0"></button>
+  <button class="btn ghost" id="goalClose" data-no="Avbryt" data-mk="Откажи"></button>
+</div></div>
+
+<!-- Oppsett første gang -->
+<div id="setup" class="hide"><div class="in">
+  <div class="langSw"><button data-lang="no">Norsk</button><button data-lang="mk">Македонски</button></div>
+  <div id="setup1">
+    <div class="hero">🏡</div>
+    <h1 class="big" data-no="Familie" data-mk="Семејство"></h1>
+    <p class="mute" data-no="Ring hverandre, chat, lister, kalender og stjerner for barna – for hele familien." data-mk="Повикувајте се, чет, листи, календар и ѕвездички за децата – за целото семејство."></p>
+    <button class="btn pri wide" id="setupNew" data-no="Lag familien (gjør dette på hjemme-iPaden)" data-mk="Направи семејство (на домашниот iPad)"></button>
+    <button class="btn wide" id="setupJoin" data-no="Bli med i en familie" data-mk="Приклучи се кон семејство"></button>
+    <p class="small mute" id="joinHelp" style="margin-top:14px" data-no="For å bli med: åpne lenken eller skann QR-koden du har fått fra familien." data-mk="За да се приклучиш: отвори го линкот или скенирај го QR-кодот од семејството."></p>
+  </div>
+  <div id="setup2" class="hide">
+    <h1 class="big" data-no="Hvem er i familien?" data-mk="Кој е во семејството?"></h1>
+    <div class="fld"><label data-no="Navn på familien" data-mk="Име на семејството"></label><input type="text" id="sFam" data-ph-no="F.eks. Familien Ilievski" data-ph-mk="пр. Семејство Илиевски"></div>
+    <div id="sMems"></div>
+    <button class="btn" id="sAddKid" data-no="+ Legg til barn" data-mk="+ Додај дете"></button>
+    <button class="btn" id="sAddAdult" data-no="+ Legg til voksen" data-mk="+ Додај возрасен"></button>
+    <p class="small mute" data-no="«Hjemme» er iPadene hjemme. Den du lager familien på, blir hjemme-iPaden som lagrer alt – den må stå på." data-mk="„Дома“ се iPad-ите дома. Овој уред станува домашен iPad што чува сè – мора да биде вклучен."></p>
+    <button class="btn pri wide" id="sCreate" data-no="Lag familien" data-mk="Направи семејство"></button>
+    <button class="btn ghost wide" id="sBack" data-no="Tilbake" data-mk="Назад"></button>
+  </div>
+  <div id="setupJoining" class="hide">
+    <div class="hero">🔗</div>
+    <h1 class="big" data-no="Kobler til familien …" data-mk="Се поврзува со семејството …"></h1>
+    <p class="mute" data-no="Hjemme-iPaden må være på og ha appen åpen." data-mk="Домашниот iPad мора да биде вклучен со отворена апликација."></p>
+  </div>
+</div></div>
+
+<!-- Trykk for å starte (iPadene) -->
+<div id="tapStart" class="hide"><div class="in" style="text-align:center">
+  <div class="hero">🏡</div>
+  <h1 class="big" id="tapName"></h1>
+  <p class="mute" data-no="Trykk for å starte. Safari spør om kamera og mikrofon – trykk Tillat." data-mk="Притисни за старт. Safari ќе праша за камера и микрофон – притисни Дозволи."></p>
+  <button class="btn pri wide" id="tapBtn" style="font-size:24px;padding:18px" data-no="Start" data-mk="Старт"></button>
+  <p class="small mute" id="ios12warn" style="margin-top:16px"></p>
+</div></div>
+
+<!-- Samtale -->
+<div id="call" class="hide">
+  <video id="rvid" playsinline autoplay></video>
+  <video id="lvid" playsinline autoplay muted class="hide"></video>
+  <div id="callInfo"><div class="av" id="callAv"></div><div id="callName"></div><div id="callStatus"></div></div>
+  <button class="btn pri hide" id="callTap" data-no="Trykk for lyd" data-mk="Притисни за звук"></button>
+  <div id="callBtns"></div>
+</div>
+
+<!-- Tegning -->
+<div id="draw" class="hide">
+  <div id="drawBar"></div>
+  <canvas id="drawCv"></canvas>
+</div>
+
+<div id="dim" class="hide"></div>
+<video id="camLocal" playsinline autoplay muted style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
+<div id="toast" class="hide"></div>
+<div id="err" class="hide"></div>
+
+<script>
+window.onerror = function (msg, src, line) {
+  var e = document.getElementById('err');
+  e.textContent = 'Feil: ' + msg + (line ? ' (' + String(src).split('/').pop() + ':' + line + ')' : '');
+  e.className = '';
+  return false;
+};
+window.addEventListener('unhandledrejection', function (ev) { window.onerror(String(ev.reason && (ev.reason.message || ev.reason))); });
+</script>
+<script src="app.js"></script>
+</body>
+</html>
