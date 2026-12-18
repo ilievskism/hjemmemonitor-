@@ -229,6 +229,7 @@ ol.steps li{margin-bottom:6px}
     <div id="vState">Kobler til …</div>
     <div id="vFlash" class="hide"></div>
   </div>
+  <p class="small mute" id="vDiag" style="margin:6px 2px 0">Venter på bilde …</p>
   <div id="vRing" class="hide" style="background:var(--amber);color:#2a1d00;font-weight:800;border-radius:12px;padding:12px;margin-top:12px;text-align:center">Barna vil snakke med deg! Trykk Snakk eller Videosamtale.</div>
   <div class="vb" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
     <button id="vTalk" class="pri" style="font-size:18px;padding:14px 6px">Snakk</button>
@@ -338,6 +339,20 @@ window.onerror = function (msg, src, line) {
     bEl.style.width = pct + '%';
     bEl.className = level >= thr ? 'hot' : '';
     vEl.textContent = Math.round(level / thr * 100) + ' %';
+  }
+
+  // Kobler en innkommende strøm til et videoelement. Safari får ofte lyden først og bildet
+  // litt etter, og oppdaterer ikke alltid bildet selv – så vi kobler på nytt når video dukker opp.
+  function bindStream(v, s, onVideo) {
+    const rebind = () => { v.srcObject = null; v.srcObject = s; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+    v.srcObject = s; const p0 = v.play(); if (p0 && p0.catch) p0.catch(() => {});
+    if (s.addEventListener) s.addEventListener('addtrack', rebind);
+    const check = () => { if (onVideo) onVideo(v.videoWidth > 0); };
+    v.addEventListener('loadedmetadata', check); v.addEventListener('resize', check);
+    [800, 2000, 4000, 8000].forEach(ms => setTimeout(() => {
+      if (v.srcObject === s && s.getVideoTracks().length && !v.videoWidth) rebind();
+      check();
+    }, ms));
   }
 
   // =====================================================================
@@ -555,11 +570,9 @@ window.onerror = function (msg, src, line) {
   }
   function showTalk(s) {
     show($('talk'), true);
-    const v = $('tv'); v.srcObject = s; v.muted = false;
-    const hasVideo = s.getVideoTracks().length > 0;
-    v.style.display = hasVideo ? '' : 'none';
-    const p = v.play();
-    if (p && p.catch) p.catch(() => show($('talkPlay'), true)); // Safari kan kreve et trykk før lyd
+    const v = $('tv'); v.muted = false; v.style.visibility = 'hidden';
+    bindStream(v, s, has => { v.style.visibility = has ? 'visible' : 'hidden'; });
+    setTimeout(() => { if (v.paused && st.talk) show($('talkPlay'), true); }, 1500); // Safari kan kreve et trykk før lyd
   }
   function endTalk(byKids) {
     const c = st.talk; st.talk = null; st.quietUntil = Date.now() + 20000;
@@ -693,7 +706,7 @@ window.onerror = function (msg, src, line) {
   // =====================================================================
   //  SEER (iPhonen)
   // =====================================================================
-  const V = { id: '', peer: null, conn: null, armed: true, rt: null, log: [], talk: null, mic: null };
+  const V = { id: '', peer: null, conn: null, armed: true, rt: null, log: [], talk: null, mic: null, watch: null };
   function vState(t) { $('vState').textContent = t; }
   function vRetry() { clearTimeout(V.rt); V.rt = setTimeout(vConnect, 8000); }
   function vArm() { const b = $('vArm'); b.textContent = V.armed ? 'Vakt PÅ' : 'Vakt AV'; b.className = V.armed ? 'on' : ''; }
@@ -728,7 +741,8 @@ window.onerror = function (msg, src, line) {
     });
     p.on('call', call => {
       call.answer();
-      call.on('stream', s => { const v = $('rv'); v.srcObject = s; v.play().catch(() => {}); vState('Direkte'); });
+      V.watch = call;
+      call.on('stream', s => { bindStream($('rv'), s, null); vState('Direkte'); });
     });
     p.on('error', e => {
       vState(e.type === 'peer-unavailable' ? 'Finner ikke iPaden. Er vakta startet? Prøver igjen …' : 'Tilkoblingsfeil (' + e.type + '), prøver igjen …');
@@ -768,6 +782,31 @@ window.onerror = function (msg, src, line) {
   }
   $('vTalk').onclick = () => startTalk(false);
   $('vVideo').onclick = () => startTalk(true);
+
+  // Diagnose: hva kommer faktisk frem fra iPaden?
+  let lastBytes = 0, lastT = 0;
+  async function vDiag() {
+    const c = V.watch, pc = c && c.peerConnection;
+    if (!pc || !pc.getStats) return;
+    try {
+      const r = await pc.getStats(); let vid = null, pair = null; const cand = {};
+      r.forEach(x => {
+        if (x.type === 'inbound-rtp' && (x.kind === 'video' || x.mediaType === 'video')) vid = x;
+        if (x.type === 'candidate-pair' && x.state === 'succeeded' && (x.nominated || x.selected)) pair = x;
+        if (x.type === 'local-candidate' || x.type === 'remote-candidate') cand[x.id] = x.candidateType;
+      });
+      const v = $('rv');
+      let t = 'Spor fra iPaden: ' + (v.srcObject ? v.srcObject.getAudioTracks().length + ' lyd, ' + v.srcObject.getVideoTracks().length + ' video' : 'ingen');
+      if (vid) {
+        const now = Date.now(), kbps = lastT ? Math.round((vid.bytesReceived - lastBytes) * 8 / (now - lastT)) : 0;
+        lastBytes = vid.bytesReceived; lastT = now;
+        t += ' · bilde ' + (v.videoWidth ? v.videoWidth + '×' + v.videoHeight : 'ikke vist') + ' · ' + kbps + ' kbit/s · ' + (vid.framesDecoded || 0) + ' bilder';
+      } else t += ' · ingen video mottatt';
+      if (pair) { const relay = cand[pair.localCandidateId] === 'relay' || cand[pair.remoteCandidateId] === 'relay'; t += relay ? ' · via relé' : ' · direkte'; }
+      $('vDiag').textContent = t;
+    } catch (e) {}
+  }
+  setInterval(() => { if (!$('viewer').classList.contains('hide')) vDiag(); }, 2000);
 
   async function startViewer(id) {
     show($('start'), false); show($('viewer'), true);
