@@ -467,10 +467,16 @@ window.onerror = function (msg, src, line) {
       '&priority=' + (ring ? 5 : 4) + '&click=' + encodeURIComponent(BASE + '#se');
     try {
       const blob = S.photo && kind === 'motion' ? await snapshot(640) : null;
-      if (blob) await fetch(url + '&filename=bilde.jpg&message=' + encodeURIComponent(msg), { method: 'POST', body: blob });
-      else await fetch(url, { method: 'POST', body: msg });
+      const r = blob ? await fetch(url + '&filename=bilde.jpg&message=' + encodeURIComponent(msg), { method: 'POST', body: blob })
+                     : await fetch(url, { method: 'POST', body: msg });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       if (test) toast('Testvarsel sendt');
-    } catch (e) { toast('Klarte ikke å sende varsel'); }
+    } catch (e) {
+      // Reserve for gammel Safari: send som en enkel lenke (GET), uten bilde
+      const g = 'https://ntfy.sh/' + TOPIC + '/publish?message=' + encodeURIComponent(msg) + url.slice(url.indexOf('?') + 1).replace(/^/, '&');
+      const img = new Image(); img.src = g;
+      toast(test ? 'Testvarsel sendt (reservemåte)' : 'Varsel sendt (reservemåte)');
+    }
   }
 
   function fire(kind) {
