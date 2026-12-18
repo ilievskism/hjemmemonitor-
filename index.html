@@ -472,10 +472,15 @@ window.onerror = function (msg, src, line) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       if (test) toast('Testvarsel sendt');
     } catch (e) {
-      // Reserve for gammel Safari: send som en enkel lenke (GET), uten bilde
-      const g = 'https://ntfy.sh/' + TOPIC + '/publish?message=' + encodeURIComponent(msg) + url.slice(url.indexOf('?') + 1).replace(/^/, '&');
-      const img = new Image(); img.src = g;
-      toast(test ? 'Testvarsel sendt (reservemåte)' : 'Varsel sendt (reservemåte)');
+      // Reserve 1: enkel GET over https. Reserve 2: vanlig http (iOS 12 klarer ikke alltid https mot ntfy.sh)
+      const q = '/publish?message=' + encodeURIComponent(msg) + '&' + url.slice(url.indexOf('?') + 1);
+      try {
+        await fetch('https://ntfy.sh/' + TOPIC + q, { mode: 'no-cors' });
+        toast(test ? 'Testvarsel sendt (reserve 1)' : 'Varsel sendt (reserve 1)');
+      } catch (e2) {
+        const img = new Image(); img.src = 'http://ntfy.sh/' + TOPIC + q;
+        toast((test ? 'Testvarsel sendt (reserve 2, http)' : 'Varsel sendt (reserve 2, http)') + ' – feil: ' + (e2.message || e2));
+      }
     }
   }
 
