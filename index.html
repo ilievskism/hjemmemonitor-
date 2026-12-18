@@ -90,6 +90,13 @@ h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 10px}
 .ev i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--amber);vertical-align:1px}
 .ev.motion i{background:var(--warn)}
 #net{font-size:13px;color:var(--mute);margin-right:12px;white-space:nowrap}
+#ringBtn{background:var(--amber);border-color:var(--amber);color:#2a1d00;font-weight:800;font-size:26px;padding:16px 40px;margin-right:12px;border-radius:16px}
+#ringBtn:disabled{opacity:.6}
+#talk{position:fixed;top:0;left:0;right:0;bottom:0;z-index:65;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+#tv{width:100%;max-height:68%;object-fit:contain;border-radius:14px;background:#000}
+#talk .tt{margin:18px 0}
+#talk .tt b{display:block;font-size:40px;line-height:1.1}
+#talk button{font-size:20px;padding:14px 36px;margin:6px}
 #gear{min-width:48px;font-size:20px;padding:6px 12px}
 #err{position:fixed;left:8px;bottom:8px;right:8px;background:#3a1512;color:#ffd6d1;border-radius:10px;padding:8px 12px;font-size:13px;z-index:80}
 @media (max-aspect-ratio:1/1){
@@ -122,10 +129,16 @@ h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 10px}
   <div id="bottom">
     <div id="log"></div>
     <div id="net">Ikke koblet til</div>
+    <button id="ringBtn">Ring pappa</button>
     <button id="gear" aria-label="Innstillinger">⚙︎</button>
   </div>
 </div>
 <div id="dim" class="hide"></div>
+<div id="talk" class="hide">
+  <video id="tv" playsinline autoplay></video>
+  <div class="tt"><b id="talkTitle">Pappa snakker</b><span class="mute">Bare snakk, han hører dere.</span></div>
+  <div><button id="talkPlay" class="pri hide">Trykk for å høre</button><button id="talkEnd" class="bad">Legg på</button></div>
+</div>
 
 <!-- ===== Innstillinger ===== -->
 <style>
@@ -159,6 +172,9 @@ h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 10px}
         <button id="newId" class="bad">Lag ny kode (koble fra alle)</button>
       </div>
     </div>
+
+    <h3>Ring-knappen for barna</h3>
+    <div class="fld"><label>Hvem ringer knappen? (vises som «Ring …» og «… snakker»)</label><input type="text" id="s_callName" placeholder="pappa"></div>
 
     <h3>Varsler til iPhonen (ntfy)</h3>
     <div class="tg"><span>Send push-varsel via ntfy</span><input type="checkbox" id="s_ntfy"></div>
@@ -213,8 +229,13 @@ ol.steps li{margin-bottom:6px}
     <div id="vState">Kobler til …</div>
     <div id="vFlash" class="hide"></div>
   </div>
-  <div class="vb">
-    <button id="vSound" class="pri">Slå på lyd</button>
+  <div id="vRing" class="hide" style="background:var(--amber);color:#2a1d00;font-weight:800;border-radius:12px;padding:12px;margin-top:12px;text-align:center">Barna vil snakke med deg! Trykk Snakk eller Videosamtale.</div>
+  <div class="vb" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <button id="vTalk" class="pri" style="font-size:18px;padding:14px 6px">Snakk</button>
+    <button id="vVideo" style="font-size:18px;padding:14px 6px">Videosamtale</button>
+  </div>
+  <div class="vb" style="margin-top:0">
+    <button id="vSound">Slå på lyd</button>
     <button id="vSnap">Ta bilde</button>
     <button id="vArm">Vakt</button>
   </div>
@@ -298,7 +319,7 @@ window.onerror = function (msg, src, line) {
 
   // ---------- Innstillinger ----------
   const DEF = { cam: 'user', q: '720', motionOn: true, motionSens: 6, soundOn: true, soundSens: 5, cooldown: 2,
-    ntfy: true, photo: false, night: true, stopId: '', stopName: '', lat: 59.9139, lon: 10.7522, place: 'Oslo' };
+    ntfy: true, photo: false, night: true, callName: 'pappa', stopId: '', stopName: '', lat: 59.9139, lon: 10.7522, place: 'Oslo' };
   const S = Object.assign({}, DEF, LS.get('settings', {}));
   const saveS = () => LS.set('settings', S);
   let ID = LS.get('id', ''); if (!ID) { ID = newId(14); LS.set('id', ID); }
@@ -323,7 +344,7 @@ window.onerror = function (msg, src, line) {
   //  STASJON (iPaden)
   // =====================================================================
   const st = { stream: null, peer: null, conns: [], armed: LS.get('armed', true), motion: 0, sound: 0,
-    last: { motion: 0, sound: 0 }, hot: { motion: 0, sound: 0 }, startedAt: 0, ac: null, an: null, abuf: null, ticks: 0 };
+    last: { motion: 0, sound: 0 }, hot: { motion: 0, sound: 0 }, startedAt: 0, ac: null, an: null, abuf: null, ticks: 0, talk: null, quietUntil: 0, ringAt: 0 };
   let LOG = LS.get('log', []);
 
   const DAYS = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
@@ -423,10 +444,12 @@ window.onerror = function (msg, src, line) {
   }
 
   async function sendNtfy(kind, test) {
-    const title = test ? 'Test fra Hjemmemonitor' : (kind === 'motion' ? 'Bevegelse hjemme' : 'Lyd hjemme');
-    const msg = test ? 'Varslene virker.' : (kind === 'motion' ? 'iPaden så bevegelse' : 'iPaden hørte lyd') + ' kl. ' + hhmm(Date.now());
-    const url = 'https://ntfy.sh/' + TOPIC + '?title=' + encodeURIComponent(title) + '&tags=' + (kind === 'motion' ? 'eyes' : 'loud_sound') +
-      '&priority=4&click=' + encodeURIComponent(BASE + '#se');
+    const ring = kind === 'ring';
+    const title = test ? 'Test fra Hjemmemonitor' : ring ? 'Barna vil snakke med deg' : (kind === 'motion' ? 'Bevegelse hjemme' : 'Lyd hjemme');
+    const msg = test ? 'Varslene virker.' : ring ? 'Trykk for å åpne og snakke med dem (kl. ' + hhmm(Date.now()) + ')' :
+      (kind === 'motion' ? 'iPaden så bevegelse' : 'iPaden hørte lyd') + ' kl. ' + hhmm(Date.now());
+    const url = 'https://ntfy.sh/' + TOPIC + '?title=' + encodeURIComponent(title) + '&tags=' + (ring ? 'telephone_receiver' : kind === 'motion' ? 'eyes' : 'loud_sound') +
+      '&priority=' + (ring ? 5 : 4) + '&click=' + encodeURIComponent(BASE + '#se');
     try {
       const blob = S.photo && kind === 'motion' ? await snapshot(640) : null;
       if (blob) await fetch(url + '&filename=bilde.jpg&message=' + encodeURIComponent(msg), { method: 'POST', body: blob });
@@ -470,7 +493,7 @@ window.onerror = function (msg, src, line) {
     setBar($('mB'), $('mV'), st.motion, mThr());
     setBar($('sB'), $('sV'), st.sound, sThr());
 
-    const now = Date.now(), warm = now - st.startedAt > 8000;
+    const now = Date.now(), warm = now - st.startedAt > 8000 && now > st.quietUntil && !st.talk; // ingen varsler mens dere snakker
     [['motion', st.motion >= mThr(), 2, S.motionOn], ['sound', st.sound >= sThr(), 3, S.soundOn]].forEach(a => {
       const k = a[0];
       st.hot[k] = a[1] ? st.hot[k] + 1 : 0;
@@ -501,9 +524,20 @@ window.onerror = function (msg, src, line) {
         conn.send({ t: 'hello', armed: st.armed, log: LOG.slice(0, 20), topic: TOPIC });
         if (st.stream) p.call(conn.peer, st.stream);
       });
-      conn.on('data', d => { if (d && d.t === 'arm') setArmed(!!d.v); });
+      conn.on('data', d => {
+        if (d && d.t === 'arm') setArmed(!!d.v);
+        if (d && d.t === 'talk' && !d.v) endTalk(false);
+      });
       const gone = () => { st.conns = st.conns.filter(c => c !== conn); updViewers(); };
       conn.on('close', gone); conn.on('error', gone);
+    });
+    // Pappa ringer fra iPhonen: vis bildet hans og spill lyden
+    p.on('call', call => {
+      if (st.talk) { try { st.talk.close(); } catch (e) {} }
+      st.talk = call;
+      call.answer();
+      call.on('stream', s => showTalk(s));
+      call.on('close', () => { if (st.talk === call) endTalk(false); });
     });
     p.on('disconnected', () => { setNet('Mistet kontakt, prøver igjen …'); retry(4000); });
     p.on('error', e => {
@@ -513,7 +547,41 @@ window.onerror = function (msg, src, line) {
     });
   }
 
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  function nameUI() {
+    const n = (S.callName || 'pappa').trim() || 'pappa';
+    $('ringBtn').textContent = 'Ring ' + n;
+    $('talkTitle').textContent = cap(n) + ' snakker';
+  }
+  function showTalk(s) {
+    show($('talk'), true);
+    const v = $('tv'); v.srcObject = s; v.muted = false;
+    const hasVideo = s.getVideoTracks().length > 0;
+    v.style.display = hasVideo ? '' : 'none';
+    const p = v.play();
+    if (p && p.catch) p.catch(() => show($('talkPlay'), true)); // Safari kan kreve et trykk før lyd
+  }
+  function endTalk(byKids) {
+    const c = st.talk; st.talk = null; st.quietUntil = Date.now() + 20000;
+    if (c) { try { c.close(); } catch (e) {} }
+    $('tv').srcObject = null; show($('talk'), false); show($('talkPlay'), false);
+    if (byKids) broadcast({ t: 'talkEnd' });
+  }
+  $('talkEnd').onclick = () => endTalk(true);
+  $('talkPlay').onclick = () => { $('tv').play().catch(() => {}); show($('talkPlay'), false); };
+  $('ringBtn').onclick = () => {
+    const now = Date.now();
+    if (now - st.ringAt < 20000) { toast('Sendt! Vent litt, ' + (S.callName || 'pappa') + ' har fått beskjed.'); return; }
+    st.ringAt = now;
+    sendNtfy('ring', false);
+    broadcast({ t: 'ring' });
+    const b = $('ringBtn'); b.disabled = true; b.textContent = 'Sendt!';
+    setTimeout(() => { b.disabled = false; nameUI(); }, 20000);
+    toast((cap(S.callName || 'pappa')) + ' får beskjed nå');
+  };
+
   function startInfo() {
+    nameUI();
     show($('start'), false); show($('station'), true);
     clock(); setInterval(clock, 1000);
     weather(); setInterval(weather, 15 * 60000);
@@ -566,6 +634,7 @@ window.onerror = function (msg, src, line) {
     CHECKS.forEach(k => { $('s_' + k).checked = !!S[k]; });
     SELECTS.forEach(k => { $('s_' + k).value = String(S[k]); });
     RANGES.forEach(k => { $('s_' + k).value = S[k]; $('s_' + k + 'V').textContent = S[k]; });
+    $('s_callName').value = S.callName;
     $('topicTxt').textContent = TOPIC;
     $('vLink').textContent = viewerUrl();
     $('qr').innerHTML = '';
@@ -577,6 +646,7 @@ window.onerror = function (msg, src, line) {
   CHECKS.forEach(k => $('s_' + k).addEventListener('change', e => { S[k] = e.target.checked; saveS(); nightCheck(); }));
   SELECTS.forEach(k => $('s_' + k).addEventListener('change', e => { S[k] = k === 'cooldown' ? +e.target.value : e.target.value; saveS(); }));
   RANGES.forEach(k => $('s_' + k).addEventListener('input', e => { S[k] = +e.target.value; $('s_' + k + 'V').textContent = S[k]; saveS(); }));
+  $('s_callName').addEventListener('input', e => { S.callName = e.target.value.trim() || 'pappa'; saveS(); nameUI(); });
   $('gear').onclick = () => { fillSheet(); show($('sheet'), true); };
   $('sClose').onclick = () => show($('sheet'), false);
   $('sReload').onclick = () => location.reload();
@@ -623,7 +693,7 @@ window.onerror = function (msg, src, line) {
   // =====================================================================
   //  SEER (iPhonen)
   // =====================================================================
-  const V = { id: '', peer: null, conn: null, armed: true, rt: null, log: [] };
+  const V = { id: '', peer: null, conn: null, armed: true, rt: null, log: [], talk: null, mic: null };
   function vState(t) { $('vState').textContent = t; }
   function vRetry() { clearTimeout(V.rt); V.rt = setTimeout(vConnect, 8000); }
   function vArm() { const b = $('vArm'); b.textContent = V.armed ? 'Vakt PÅ' : 'Vakt AV'; b.className = V.armed ? 'on' : ''; }
@@ -636,6 +706,8 @@ window.onerror = function (msg, src, line) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'hello') { V.armed = !!d.armed; vArm(); V.log = Array.isArray(d.log) ? d.log : []; vRenderLog(); $('vTopic').textContent = String(d.topic || ''); }
     else if (d.t === 'armed') { V.armed = !!d.v; vArm(); }
+    else if (d.t === 'ring') { show($('vRing'), true); }
+    else if (d.t === 'talkEnd') { stopTalk(false); toast('Barna la på'); }
     else if (d.t === 'lvl') { setBar($('vmB'), $('vmV'), +d.m || 0, +d.mt || 1); setBar($('vsB'), $('vsV'), +d.s || 0, +d.stt || 1); }
     else if (d.t === 'ev' && d.ev) {
       V.log.unshift(d.ev); vRenderLog();
@@ -663,6 +735,40 @@ window.onerror = function (msg, src, line) {
       vRetry();
     });
   }
+  function talkUI() {
+    const on = !!V.talk, vid = on && V.mic && V.mic.getVideoTracks().length > 0;
+    $('vTalk').textContent = on && !vid ? 'Legg på' : 'Snakk';
+    $('vTalk').className = on && !vid ? 'bad' : 'pri';
+    $('vVideo').textContent = vid ? 'Legg på' : 'Videosamtale';
+    $('vVideo').className = vid ? 'bad' : '';
+  }
+  async function startTalk(video) {
+    if (V.talk) { stopTalk(true); return; }
+    if (!V.peer || !V.conn || !V.conn.open) { toast('Ikke koblet til iPaden ennå'); return; }
+    try {
+      V.mic = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false
+      });
+    } catch (e) { toast('Fikk ikke bruke mikrofonen' + (video ? '/kameraet' : '')); return; }
+    V.talk = V.peer.call('hm-' + V.id, V.mic);
+    V.talk.on('close', () => stopTalk(false));
+    V.conn.send({ t: 'talk', v: true });
+    show($('vRing'), false);
+    const v = $('rv'); v.muted = false; v.play().catch(() => {});  // så du hører barna
+    $('vSound').textContent = 'Slå av lyd';
+    talkUI(); toast(video ? 'Videosamtale startet' : 'Du snakker nå');
+  }
+  function stopTalk(tell) {
+    const c = V.talk; V.talk = null;
+    if (c) { try { c.close(); } catch (e) {} }
+    if (V.mic) { V.mic.getTracks().forEach(t => t.stop()); V.mic = null; }
+    if (tell && V.conn && V.conn.open) V.conn.send({ t: 'talk', v: false });
+    talkUI();
+  }
+  $('vTalk').onclick = () => startTalk(false);
+  $('vVideo').onclick = () => startTalk(true);
+
   async function startViewer(id) {
     show($('start'), false); show($('viewer'), true);
     V.id = id; LS.set('viewId', id);
