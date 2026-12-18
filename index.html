@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1317">
+<title>Hjemmemonitor</title>
+<style>
+/* Skrevet for Safari 12 (iPad mini 2): ingen flex-gap, clamp, aspect-ratio eller light-dark */
+:root{--bg:#0f1317;--panel:#1a2027;--line:#2a323c;--ink:#eef2f6;--mute:#8e9aa8;--acc:#37d1ad;--warn:#ff5d4f;--amber:#ffbf3c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;overflow-x:hidden}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#04211a;font-weight:700}
+button.bad{background:transparent;border-color:var(--warn);color:var(--warn)}
+input[type=text],select{background:#0b0f13;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;width:100%}
+input[type=range]{width:100%}
+.hide{display:none!important}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 10px}
+.row{display:flex;align-items:center}
+.row > * + *{margin-left:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ===== Startskjerm ===== -->
+<style>
+#start{position:fixed;top:0;left:0;right:0;bottom:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#start .box{max-width:520px;width:100%}
+#start h1{font-size:44px;line-height:1.05;margin:0 0 10px}
+#start p{color:var(--mute);margin:0 0 22px}
+#start button{display:block;width:100%;margin-bottom:12px;font-size:19px;padding:16px}
+</style>
+<div id="start">
+  <div class="box">
+    <h1>Hjemmemonitor</h1>
+    <p>Kamera og lyd fra denne iPaden til iPhonen din, varsel ved bevegelse eller lyd, og klokke, vær og avganger på skjermen.</p>
+    <button class="pri" id="bStart">Start vakt med kamera</button>
+    <button id="bInfo">Bare info-skjerm (uten kamera)</button>
+    <button id="bViewer" class="hide">Se på kameraet (denne er seeren)</button>
+    <p class="small" style="margin-top:14px">Safari spør om kamera og mikrofon. Trykk <b>Tillat</b>.</p>
+  </div>
+</div>
+
+<!-- ===== Stasjon (iPaden) ===== -->
+<style>
+#station{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-gap:14px;height:100%;padding:16px;padding-top:max(16px,env(safe-area-inset-top))}
+#top{grid-column:1 / 3;display:flex;align-items:flex-end;justify-content:space-between}
+#clock{font-size:120px;font-weight:200;line-height:.9;letter-spacing:-3px}
+#clock small{font-size:40px;color:var(--mute);letter-spacing:0;margin-left:6px}
+#date{font-size:24px;color:var(--mute);margin-top:6px}
+#now{text-align:right}
+#nowT{font-size:72px;font-weight:300;line-height:1}
+#nowT span{font-size:56px;vertical-align:-4px;margin-right:8px}
+#nowD{color:var(--mute);font-size:18px}
+#left{display:grid;grid-template-rows:auto minmax(0,1fr);grid-gap:14px;min-height:0}
+#hours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));text-align:center}
+#hours div b{display:block;font-size:26px;font-weight:400;margin:2px 0}
+#hours div i{font-style:normal;font-size:28px;display:block}
+#deps{overflow:hidden}
+.dep{display:flex;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:20px}
+.dep:first-of-type{border-top:0}
+.dep .ln{min-width:52px;text-align:center;border-radius:8px;padding:2px 8px;font-weight:700;color:#fff;margin-right:12px;font-size:18px}
+.dep .to{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dep .tm{font-weight:600;margin-left:10px;white-space:nowrap}
+#camCard{display:flex;flex-direction:column;min-height:0}
+#camWrap{position:relative;background:#000;border-radius:12px;overflow:hidden;flex:1;min-height:120px}
+#cam{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
+#camWrap .tag{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);border-radius:8px;padding:3px 10px;font-size:14px}
+#camOff{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:var(--mute);text-align:center;padding:20px}
+.meter{margin-top:10px}
+.meter .lbl{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+.bar{position:relative;height:10px;background:#0b0f13;border-radius:6px;overflow:hidden;margin-top:4px}
+.bar b{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--acc);border-radius:6px;transition:width .3s}
+.bar b.hot{background:var(--warn)}
+.bar s{position:absolute;top:0;bottom:0;left:62.5%;width:2px;background:var(--amber)}
+#camBtns{margin-top:12px;display:flex}
+#camBtns button{flex:1}
+#camBtns button + button{margin-left:10px}
+#armBtn.on{background:var(--acc);color:#04211a;border-color:var(--acc);font-weight:700}
+#bottom{grid-column:1 / 3;display:flex;align-items:center}
+#log{flex:1;display:flex;overflow:hidden;white-space:nowrap}
+.ev{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;margin-right:8px}
+.ev i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--amber);vertical-align:1px}
+.ev.motion i{background:var(--warn)}
+#net{font-size:13px;color:var(--mute);margin-right:12px;white-space:nowrap}
+#gear{min-width:48px;font-size:20px;padding:6px 12px}
+#err{position:fixed;left:8px;bottom:8px;right:8px;background:#3a1512;color:#ffd6d1;border-radius:10px;padding:8px 12px;font-size:13px;z-index:80}
+@media (max-aspect-ratio:1/1){
+  #station{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;height:auto;min-height:100%}
+  #top,#bottom{grid-column:1}
+  #camWrap{min-height:300px}
+}
+@media (max-width:700px){#clock{font-size:76px}#nowT{font-size:44px}#hours div b{font-size:19px}.dep{font-size:17px}}
+#dim{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;opacity:.78;z-index:40}
+</style>
+<div id="station" class="hide">
+  <div id="top">
+    <div><div id="clock">--:--</div><div id="date"></div></div>
+    <div id="now"><div id="nowT">–</div><div id="nowD" class="mute">Henter vær …</div></div>
+  </div>
+  <div id="left">
+    <div class="card"><h2 id="placeH">Neste timer</h2><div id="hours"></div></div>
+    <div class="card" id="deps"><h2 id="depH">Avganger</h2><div id="depList"><p class="mute">Velg holdeplass under ⚙︎ Innstillinger.</p></div></div>
+  </div>
+  <div class="card" id="camCard">
+    <div id="camWrap">
+      <video id="cam" playsinline autoplay muted></video>
+      <div id="camOff">Kameraet er av.<br>Bare info-skjerm.</div>
+      <div class="tag" id="viewers">0 ser på</div>
+    </div>
+    <div class="meter"><div class="lbl"><span>Bevegelse</span><span id="mV">–</span></div><div class="bar"><b id="mB"></b><s></s></div></div>
+    <div class="meter"><div class="lbl"><span>Lyd</span><span id="sV">–</span></div><div class="bar"><b id="sB"></b><s></s></div></div>
+    <div id="camBtns"><button id="armBtn">Vakt</button><button id="testBtn">Test varsel</button></div>
+  </div>
+  <div id="bottom">
+    <div id="log"></div>
+    <div id="net">Ikke koblet til</div>
+    <button id="gear" aria-label="Innstillinger">⚙︎</button>
+  </div>
+</div>
+<div id="dim" class="hide"></div>
+
+<!-- ===== Innstillinger ===== -->
+<style>
+#sheet{position:fixed;top:0;left:0;right:0;bottom:0;z-index:60;background:rgba(0,0,0,.6);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px}
+#sheet .in{max-width:760px;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:20px}
+#sheet h3{margin:22px 0 10px;font-size:20px}
+#sheet h3:first-child{margin-top:0}
+.fld{margin-bottom:14px}
+.fld label{display:block;font-size:14px;color:var(--mute);margin-bottom:5px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:12px}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.tg input{width:26px;height:26px}
+#stopRes button{display:block;width:100%;text-align:left;margin-top:6px}
+#qrBox{background:#fff;padding:12px;border-radius:12px;display:inline-block;margin-right:16px}
+#pair{display:flex;align-items:center;flex-wrap:wrap}
+.code{font-family:Menlo,monospace;font-size:15px;word-break:break-all;background:#0b0f13;border-radius:8px;padding:6px 10px;display:inline-block}
+@media (max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div id="sheet" class="hide">
+  <div class="in">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">Innstillinger</h3><button id="sClose" class="pri">Ferdig</button></div>
+
+    <h3>Koble til iPhonen</h3>
+    <div id="pair">
+      <div id="qrBox"><div id="qr"></div></div>
+      <div style="flex:1;min-width:220px">
+        <p style="margin-top:0">Skann QR-koden med kameraet på iPhonen. Da åpnes direktebildet i Safari.</p>
+        <p class="small mute">Eller åpne denne lenken på iPhonen:</p>
+        <div class="code" id="vLink"></div>
+        <p class="small mute">Alle som har lenken kan se kameraet. Ikke del den.</p>
+        <button id="newId" class="bad">Lag ny kode (koble fra alle)</button>
+      </div>
+    </div>
+
+    <h3>Varsler til iPhonen (ntfy)</h3>
+    <div class="tg"><span>Send push-varsel via ntfy</span><input type="checkbox" id="s_ntfy"></div>
+    <div class="tg"><span>Legg ved bilde ved bevegelse</span><input type="checkbox" id="s_photo"></div>
+    <p class="small mute">Emne i ntfy-appen: <span class="code" id="topicTxt"></span></p>
+
+    <h3>Bevegelse og lyd</h3>
+    <div class="tg"><span>Varsle ved bevegelse</span><input type="checkbox" id="s_motionOn"></div>
+    <div class="fld"><label>Følsomhet for bevegelse: <b id="s_motionSensV"></b> av 10</label><input type="range" min="1" max="10" id="s_motionSens"></div>
+    <div class="tg"><span>Varsle ved lyd (gråt, rop)</span><input type="checkbox" id="s_soundOn"></div>
+    <div class="fld"><label>Følsomhet for lyd: <b id="s_soundSensV"></b> av 10</label><input type="range" min="1" max="10" id="s_soundSens"></div>
+    <div class="fld"><label>Minst tid mellom to varsler av samme slag</label>
+      <select id="s_cooldown"><option value="1">1 minutt</option><option value="2">2 minutter</option><option value="5">5 minutter</option><option value="10">10 minutter</option><option value="30">30 minutter</option></select></div>
+
+    <h3>Kamera</h3>
+    <div class="two">
+      <div class="fld"><label>Kamera</label><select id="s_cam"><option value="user">Fremre (samme side som skjermen)</option><option value="environment">Bakre</option></select></div>
+      <div class="fld"><label>Bildekvalitet</label><select id="s_q"><option value="720">Høy (1280×720)</option><option value="480">Lav (640×480), hvis det hakker</option></select></div>
+    </div>
+    <p class="small mute">Endring av kamera eller kvalitet gjelder neste gang du trykker Start.</p>
+
+    <h3>Info-skjerm</h3>
+    <div class="fld"><label>Holdeplass for avganger (Entur), værmeldingen følger samme sted</label>
+      <input type="text" id="stopQ" placeholder="Skriv navnet på holdeplassen, f.eks. Majorstuen" autocomplete="off">
+      <div id="stopRes"></div>
+      <p class="small mute" id="stopNow"></p></div>
+    <div class="tg"><span>Demp skjermen om natten (22–06), trykk for å vekke</span><input type="checkbox" id="s_night"></div>
+    <div style="margin-top:18px"><button id="sReload">Start appen på nytt</button></div>
+  </div>
+</div>
+
+<!-- ===== Seer (iPhonen) ===== -->
+<style>
+#viewer{max-width:720px;margin:0 auto;padding:12px;padding-top:max(12px,env(safe-area-inset-top))}
+#vWrap{position:relative;background:#000;border-radius:14px;overflow:hidden;padding-top:75%}
+#rv{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#000}
+#vState{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.65);border-radius:8px;padding:3px 10px;font-size:14px}
+#vFlash{position:absolute;left:0;right:0;bottom:0;background:var(--warn);color:#fff;font-weight:700;text-align:center;padding:8px}
+.vb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);grid-gap:8px;margin:12px 0}
+.vb button{padding:10px 6px;font-size:15px}
+#vArm.on{background:var(--acc);color:#04211a;border-color:var(--acc);font-weight:700}
+#vLog div{padding:8px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between}
+#vLog div:first-child{border-top:0}
+#snap{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.9);z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+#snap img{max-width:100%;max-height:75%;border-radius:10px}
+ol.steps{padding-left:22px;margin:6px 0}
+ol.steps li{margin-bottom:6px}
+</style>
+<div id="viewer" class="hide">
+  <div id="vWrap">
+    <video id="rv" playsinline autoplay muted></video>
+    <div id="vState">Kobler til …</div>
+    <div id="vFlash" class="hide"></div>
+  </div>
+  <div class="vb">
+    <button id="vSound" class="pri">Slå på lyd</button>
+    <button id="vSnap">Ta bilde</button>
+    <button id="vArm">Vakt</button>
+  </div>
+  <div class="card">
+    <div class="meter" style="margin-top:0"><div class="lbl"><span>Bevegelse</span><span id="vmV">–</span></div><div class="bar"><b id="vmB"></b><s></s></div></div>
+    <div class="meter"><div class="lbl"><span>Lyd</span><span id="vsV">–</span></div><div class="bar"><b id="vsB"></b><s></s></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h2>Siste hendelser</h2><div id="vLog"><p class="mute">Ingen ennå.</p></div></div>
+  <div class="card" style="margin-top:12px">
+    <h2>Få varsler når skjermen er låst</h2>
+    <ol class="steps">
+      <li>Installer appen <b>ntfy</b> fra App Store (gratis).</li>
+      <li>Trykk <b>+</b>, og skriv inn emnet: <span class="code" id="vTopic">(vises når iPaden er koblet til)</span></li>
+      <li>Trykk <b>Subscribe</b> og tillat varsler.</li>
+    </ol>
+    <button id="vCopy">Kopier emnet</button>
+  </div>
+  <p class="small mute" style="text-align:center;margin:16px 0">Denne siden må være åpen for å se bildet. Varsler kommer via ntfy.</p>
+</div>
+<div id="snap" class="hide"><img id="snapImg" alt="Bilde fra kameraet"><p class="small">Hold fingeren på bildet for å lagre det.</p><button id="snapClose">Lukk</button></div>
+<div id="toast" class="hide" style="position:fixed;left:50%;top:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 18px;z-index:90;font-weight:600"></div>
+<div id="err" class="hide"></div>
+
+<script>
+// Feil vises nederst på skjermen, så de kan leses av på iPaden
+window.onerror = function (msg, src, line) {
+  var e = document.getElementById('err');
+  e.textContent = 'Feil: ' + msg + (line ? ' (linje ' + line + ')' : '');
+  e.className = '';
+  return false;
+};
+</script>
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Hjelpere ----------
+  const $ = id => document.getElementById(id);
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem('hm.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('hm.' + k, JSON.stringify(v)); } catch (e) {} }
+  };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const pad = n => (n < 10 ? '0' : '') + n;
+  const hhmm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const show = (el, on) => { el.classList[on ? 'remove' : 'add']('hide'); };
+  let toastT;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; show(t, true); clearTimeout(toastT); toastT = setTimeout(() => show(t, false), 2600); }
+
+  function newId(len) {
+    const a = 'abcdefghijkmnpqrstuvwxyz23456789';
+    const r = new Uint8Array(len); crypto.getRandomValues(r);
+    let s = ''; for (let i = 0; i < r.length; i++) s += a[r[i] % 32];
+    return s;
+  }
+  function loadScript(urls, test) {
+    return new Promise(resolve => {
+      let i = 0;
+      (function next() {
+        if (test()) return resolve(true);
+        if (i >= urls.length) return resolve(false);
+        const s = document.createElement('script');
+        s.src = urls[i++];
+        s.onload = () => (test() ? resolve(true) : next());
+        s.onerror = () => { s.parentNode.removeChild(s); next(); };
+        document.head.appendChild(s);
+      })();
+    });
+  }
+  // PeerJS 1.3.2 først; 1.2.0 som reserve hvis den nye ikke kan kjøres i gamle Safari
+  const loadPeer = () => loadScript([
+    'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.3.2/peerjs.min.js',
+    'https://cdn.jsdelivr.net/npm/peerjs@1.3.2/dist/peerjs.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.2.0/peerjs.min.js',
+    'https://cdn.jsdelivr.net/npm/peerjs@1.2.0/dist/peerjs.min.js'
+  ], () => typeof window.Peer === 'function');
+  const loadQR = () => loadScript([
+    'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+    'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'
+  ], () => typeof window.QRCode === 'function');
+
+  // ---------- Innstillinger ----------
+  const DEF = { cam: 'user', q: '720', motionOn: true, motionSens: 6, soundOn: true, soundSens: 5, cooldown: 2,
+    ntfy: true, photo: false, night: true, stopId: '', stopName: '', lat: 59.9139, lon: 10.7522, place: 'Oslo' };
+  const S = Object.assign({}, DEF, LS.get('settings', {}));
+  const saveS = () => LS.set('settings', S);
+  let ID = LS.get('id', ''); if (!ID) { ID = newId(14); LS.set('id', ID); }
+  let TOPIC = LS.get('topic', ''); if (!TOPIC) { TOPIC = 'hm-' + newId(16); LS.set('topic', TOPIC); }
+  const BASE = location.href.split('#')[0];
+  const viewerUrl = () => BASE + '#se-' + ID;
+
+  // Terskler for følsomhet 1–10
+  const M_THR = [25, 18, 13, 9, 6.5, 4.5, 3, 2, 1.3, 0.8];   // % piksler som endret seg
+  const S_THR = [80, 70, 60, 50, 42, 35, 28, 22, 16, 11];    // lydnivå 0–100
+  const mThr = () => M_THR[S.motionSens - 1];
+  const sThr = () => S_THR[S.soundSens - 1];
+
+  function setBar(bEl, vEl, level, thr) {
+    const pct = Math.min(100, level / (thr * 1.6) * 100);
+    bEl.style.width = pct + '%';
+    bEl.className = level >= thr ? 'hot' : '';
+    vEl.textContent = Math.round(level / thr * 100) + ' %';
+  }
+
+  // =====================================================================
+  //  STASJON (iPaden)
+  // =====================================================================
+  const st = { stream: null, peer: null, conns: [], armed: LS.get('armed', true), motion: 0, sound: 0,
+    last: { motion: 0, sound: 0 }, hot: { motion: 0, sound: 0 }, startedAt: 0, ac: null, an: null, abuf: null, ticks: 0 };
+  let LOG = LS.get('log', []);
+
+  const DAYS = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
+  const MONTHS = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+  function clock() {
+    const d = new Date();
+    $('clock').innerHTML = pad(d.getHours()) + ':' + pad(d.getMinutes()) + '<small>' + pad(d.getSeconds()) + '</small>';
+    const day = DAYS[d.getDay()];
+    $('date').textContent = day.charAt(0).toUpperCase() + day.slice(1) + ' ' + d.getDate() + '. ' + MONTHS[d.getMonth()];
+  }
+
+  // Vær fra Open-Meteo (gratis, ingen nøkkel)
+  const WX = [[0, '☀️', 'Klart'], [1, '🌤️', 'Lettskyet'], [2, '⛅️', 'Delvis skyet'], [3, '☁️', 'Overskyet'], [48, '🌫️', 'Tåke'],
+    [57, '🌦️', 'Yr'], [67, '🌧️', 'Regn'], [77, '🌨️', 'Snø'], [82, '🌦️', 'Regnbyger'], [86, '🌨️', 'Snøbyger'], [99, '⛈️', 'Torden']];
+  const wx = c => { for (let i = 0; i < WX.length; i++) if (c <= WX[i][0]) return WX[i]; return WX[3]; };
+  async function weather() {
+    try {
+      const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + S.lat + '&longitude=' + S.lon +
+        '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability' +
+        '&wind_speed_unit=ms&timezone=Europe%2FOslo&forecast_days=2';
+      const r = await fetch(u); const j = await r.json();
+      const c = j.current, w = wx(c.weather_code);
+      $('nowT').innerHTML = '<span>' + w[1] + '</span>' + Math.round(c.temperature_2m) + '°';
+      $('nowD').textContent = w[2] + ' · vind ' + Math.round(c.wind_speed_10m) + ' m/s · ' + S.place;
+      const d = new Date();
+      const key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':00';
+      let i = j.hourly.time.indexOf(key); i = i < 0 ? 0 : i + 1;
+      let h = '';
+      for (let k = i; k < i + 6 && k < j.hourly.time.length; k++) {
+        const hw = wx(j.hourly.weather_code[k]);
+        h += '<div><span class="mute">' + j.hourly.time[k].slice(11, 13) + '</span><i>' + hw[1] + '</i><b>' +
+          Math.round(j.hourly.temperature_2m[k]) + '°</b><span class="small mute">' + (j.hourly.precipitation_probability[k] || 0) + ' %</span></div>';
+      }
+      $('hours').innerHTML = h;
+      $('placeH').textContent = 'Neste timer · ' + S.place;
+    } catch (e) { $('nowD').textContent = 'Fikk ikke hentet vær'; }
+  }
+
+  // Avganger fra Entur (Ruter, Vy osv.)
+  const MODE_COL = { bus: '#e60000', metro: '#ec700c', tram: '#0b91ef', rail: '#2b8a3e', water: '#682c88', coach: '#75a300' };
+  const ENTUR_H = { 'Content-Type': 'application/json', 'ET-Client-Name': 'privat-hjemmemonitor' };
+  async function departures() {
+    if (!/^NSR:StopPlace:\d+$/.test(S.stopId)) return;
+    try {
+      const q = '{stopPlace(id:"' + S.stopId + '"){name estimatedCalls(numberOfDepartures:7,timeRange:10800){expectedDepartureTime destinationDisplay{frontText} serviceJourney{line{publicCode transportMode}}}}}';
+      const r = await fetch('https://api.entur.io/journey-planner/v3/graphql', { method: 'POST', headers: ENTUR_H, body: JSON.stringify({ query: q }) });
+      const j = await r.json(); const sp = j.data && j.data.stopPlace;
+      if (!sp) return;
+      $('depH').textContent = 'Avganger · ' + sp.name;
+      const now = Date.now();
+      let h = '';
+      sp.estimatedCalls.forEach(c => {
+        const t = new Date(c.expectedDepartureTime).getTime();
+        const min = Math.round((t - now) / 60000);
+        const line = c.serviceJourney.line;
+        const when = min <= 0 ? 'nå' : (min < 15 ? min + ' min' : hhmm(t));
+        h += '<div class="dep"><span class="ln" style="background:' + (MODE_COL[line.transportMode] || '#666') + '">' + esc(line.publicCode || '–') +
+          '</span><span class="to">' + esc(c.destinationDisplay.frontText) + '</span><span class="tm">' + when + '</span></div>';
+      });
+      $('depList').innerHTML = h || '<p class="mute">Ingen avganger de neste timene.</p>';
+    } catch (e) { $('depList').innerHTML = '<p class="mute">Fikk ikke hentet avganger.</p>'; }
+  }
+
+  // Nattdemping
+  let wakeUntil = 0;
+  function nightCheck() {
+    const h = new Date().getHours();
+    const night = S.night && (h >= 22 || h < 6) && Date.now() > wakeUntil;
+    show($('dim'), night);
+  }
+  $('dim').addEventListener('click', () => { wakeUntil = Date.now() + 60000; nightCheck(); });
+
+  function renderLog() {
+    $('log').innerHTML = LOG.slice(0, 8).map(e =>
+      '<span class="ev ' + e.k + '"><i></i>' + hhmm(e.at) + ' ' + (e.k === 'motion' ? 'Bevegelse' : 'Lyd') + '</span>').join('') ||
+      '<span class="mute small">Ingen hendelser ennå</span>';
+  }
+  function setNet(t) { $('net').textContent = t; }
+  function updViewers() { $('viewers').textContent = st.conns.length + ' ser på'; }
+  function broadcast(msg) { st.conns.forEach(c => { try { if (c.open) c.send(msg); } catch (e) {} }); }
+
+  function setArmed(v) {
+    st.armed = v; LS.set('armed', v);
+    const b = $('armBtn'); b.textContent = v ? 'Vakt PÅ' : 'Vakt AV'; b.className = v ? 'on' : '';
+    broadcast({ t: 'armed', v: v });
+  }
+
+  // Lager et JPEG-bilde fra kameraet
+  function snapshot(w) {
+    return new Promise(resolve => {
+      const v = $('cam'); if (!v.videoWidth) return resolve(null);
+      const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * v.videoHeight / v.videoWidth);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      if (c.toBlob) c.toBlob(b => resolve(b), 'image/jpeg', 0.8);
+      else { const u = c.toDataURL('image/jpeg', 0.8), bin = atob(u.split(',')[1]), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); resolve(new Blob([a], { type: 'image/jpeg' })); }
+    });
+  }
+
+  async function sendNtfy(kind, test) {
+    const title = test ? 'Test fra Hjemmemonitor' : (kind === 'motion' ? 'Bevegelse hjemme' : 'Lyd hjemme');
+    const msg = test ? 'Varslene virker.' : (kind === 'motion' ? 'iPaden så bevegelse' : 'iPaden hørte lyd') + ' kl. ' + hhmm(Date.now());
+    const url = 'https://ntfy.sh/' + TOPIC + '?title=' + encodeURIComponent(title) + '&tags=' + (kind === 'motion' ? 'eyes' : 'loud_sound') +
+      '&priority=4&click=' + encodeURIComponent(BASE + '#se');
+    try {
+      const blob = S.photo && kind === 'motion' ? await snapshot(640) : null;
+      if (blob) await fetch(url + '&filename=bilde.jpg&message=' + encodeURIComponent(msg), { method: 'POST', body: blob });
+      else await fetch(url, { method: 'POST', body: msg });
+      if (test) toast('Testvarsel sendt');
+    } catch (e) { toast('Klarte ikke å sende varsel'); }
+  }
+
+  function fire(kind) {
+    const ev = { k: kind, at: Date.now() };
+    LOG.unshift(ev); LOG = LOG.slice(0, 40); LS.set('log', LOG);
+    renderLog();
+    broadcast({ t: 'ev', ev: ev });
+    if (S.ntfy) sendNtfy(kind, false);
+  }
+
+  // Bevegelse og lyd måles hvert halve sekund
+  const cv = document.createElement('canvas'); cv.width = 80; cv.height = 60;
+  const cx = cv.getContext('2d');
+  let prev = null;
+  function tick() {
+    const v = $('cam');
+    if (v.readyState >= 2 && v.videoWidth) {
+      cx.drawImage(v, 0, 0, 80, 60);
+      const d = cx.getImageData(0, 0, 80, 60).data, n = 4800, cur = new Uint8Array(n);
+      let changed = 0;
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        const y = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+        cur[i] = y;
+        if (prev && Math.abs(y - prev[i]) > 22) changed++;
+      }
+      st.motion = prev ? Math.round(changed / n * 1000) / 10 : 0;
+      prev = cur;
+    }
+    if (st.an) {
+      st.an.getByteTimeDomainData(st.abuf);
+      let sum = 0;
+      for (let i = 0; i < st.abuf.length; i++) { const x = (st.abuf[i] - 128) / 128; sum += x * x; }
+      st.sound = Math.min(100, Math.round(Math.sqrt(sum / st.abuf.length) * 400));
+    }
+    setBar($('mB'), $('mV'), st.motion, mThr());
+    setBar($('sB'), $('sV'), st.sound, sThr());
+
+    const now = Date.now(), warm = now - st.startedAt > 8000;
+    [['motion', st.motion >= mThr(), 2, S.motionOn], ['sound', st.sound >= sThr(), 3, S.soundOn]].forEach(a => {
+      const k = a[0];
+      st.hot[k] = a[1] ? st.hot[k] + 1 : 0;
+      if (st.hot[k] >= a[2] && st.armed && a[3] && warm && now - st.last[k] > S.cooldown * 60000) {
+        st.last[k] = now; st.hot[k] = 0; fire(k);
+      }
+    });
+    if (++st.ticks % 2 === 0) broadcast({ t: 'lvl', m: st.motion, s: st.sound, mt: mThr(), stt: sThr() });
+
+    // Kameraet kan stoppe (f.eks. hvis Safari går i bakgrunnen)
+    if (st.stream && st.stream.getVideoTracks()[0].readyState === 'ended') camStopped();
+  }
+  function camStopped() {
+    st.stream = null; clearInterval(st.timer);
+    show($('camOff'), true); $('camOff').innerHTML = 'Kameraet stoppet.<br><button id="reStart" class="pri" style="margin-top:12px">Start igjen</button>';
+    $('reStart').onclick = () => location.reload();
+  }
+
+  function connectPeer() {
+    if (typeof window.Peer !== 'function') { setNet('Fjernvisning utilgjengelig (lastet ikke)'); return; }
+    const p = new Peer('hm-' + ID, { debug: 0 });
+    st.peer = p;
+    const retry = ms => { if (st.peer !== p) return; st.peer = null; try { p.destroy(); } catch (e) {} setTimeout(connectPeer, ms); };
+    p.on('open', () => setNet('Klar for iPhone'));
+    p.on('connection', conn => {
+      conn.on('open', () => {
+        st.conns.push(conn); updViewers();
+        conn.send({ t: 'hello', armed: st.armed, log: LOG.slice(0, 20), topic: TOPIC });
+        if (st.stream) p.call(conn.peer, st.stream);
+      });
+      conn.on('data', d => { if (d && d.t === 'arm') setArmed(!!d.v); });
+      const gone = () => { st.conns = st.conns.filter(c => c !== conn); updViewers(); };
+      conn.on('close', gone); conn.on('error', gone);
+    });
+    p.on('disconnected', () => { setNet('Mistet kontakt, prøver igjen …'); retry(4000); });
+    p.on('error', e => {
+      if (e.type === 'unavailable-id') { setNet('Venter på forrige økt …'); retry(10000); }
+      else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') { setNet('Nettverksfeil, prøver igjen …'); retry(10000); }
+      else setNet('Feil: ' + e.type);
+    });
+  }
+
+  function startInfo() {
+    show($('start'), false); show($('station'), true);
+    clock(); setInterval(clock, 1000);
+    weather(); setInterval(weather, 15 * 60000);
+    departures(); setInterval(departures, 30000);
+    nightCheck(); setInterval(nightCheck, 30000);
+    renderLog(); setArmed(st.armed);
+    if (S.stopName) $('stopNow').textContent = 'Valgt: ' + S.stopName;
+  }
+
+  async function startStation() {
+    // Lydmotoren må lages direkte i trykket, ellers blokkerer Safari den
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { try { st.ac = new AC(); } catch (e) {} }
+    startInfo();
+    show($('camOff'), true); $('camOff').textContent = 'Starter kamera …';
+    const big = S.q === '720';
+    try {
+      st.stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: S.cam, width: { ideal: big ? 1280 : 640 }, height: { ideal: big ? 720 : 480 }, frameRate: { ideal: 15, max: 20 } },
+        audio: true
+      });
+    } catch (e) {
+      $('camOff').innerHTML = 'Fikk ikke tilgang til kamera/mikrofon.<br><span class="small">' + esc(e.name || e) +
+        '. Gå til Innstillinger › Safari › Kamera/Mikrofon og velg Spør eller Tillat, og last siden på nytt.</span>';
+      return;
+    }
+    const v = $('cam'); v.srcObject = st.stream; v.play().catch(() => {});
+    show($('camOff'), false);
+    if (st.ac) {
+      try {
+        const src = st.ac.createMediaStreamSource(st.stream);
+        st.an = st.ac.createAnalyser(); st.an.fftSize = 1024;
+        st.abuf = new Uint8Array(st.an.fftSize);
+        const g = st.ac.createGain(); g.gain.value = 0;
+        src.connect(st.an); st.an.connect(g); g.connect(st.ac.destination);
+        if (st.ac.resume) st.ac.resume();
+      } catch (e) { st.an = null; }
+    }
+    st.startedAt = Date.now();
+    st.timer = setInterval(tick, 500);
+    setNet('Kobler til …');
+    if (await loadPeer()) connectPeer(); else setNet('Fjernvisning utilgjengelig (sjekk nettet)');
+  }
+
+  // ---------- Innstillinger-arket ----------
+  const CHECKS = ['ntfy', 'photo', 'motionOn', 'soundOn', 'night'];
+  const SELECTS = ['cooldown', 'cam', 'q'];
+  const RANGES = ['motionSens', 'soundSens'];
+  function fillSheet() {
+    CHECKS.forEach(k => { $('s_' + k).checked = !!S[k]; });
+    SELECTS.forEach(k => { $('s_' + k).value = String(S[k]); });
+    RANGES.forEach(k => { $('s_' + k).value = S[k]; $('s_' + k + 'V').textContent = S[k]; });
+    $('topicTxt').textContent = TOPIC;
+    $('vLink').textContent = viewerUrl();
+    $('qr').innerHTML = '';
+    loadQR().then(ok => {
+      if (ok) new QRCode($('qr'), { text: viewerUrl(), width: 190, height: 190, correctLevel: QRCode.CorrectLevel.M });
+      else $('qr').innerHTML = '<p style="color:#000;width:190px">QR-koden lastet ikke. Bruk lenken.</p>';
+    });
+  }
+  CHECKS.forEach(k => $('s_' + k).addEventListener('change', e => { S[k] = e.target.checked; saveS(); nightCheck(); }));
+  SELECTS.forEach(k => $('s_' + k).addEventListener('change', e => { S[k] = k === 'cooldown' ? +e.target.value : e.target.value; saveS(); }));
+  RANGES.forEach(k => $('s_' + k).addEventListener('input', e => { S[k] = +e.target.value; $('s_' + k + 'V').textContent = S[k]; saveS(); }));
+  $('gear').onclick = () => { fillSheet(); show($('sheet'), true); };
+  $('sClose').onclick = () => show($('sheet'), false);
+  $('sReload').onclick = () => location.reload();
+  $('newId').onclick = () => {
+    ID = newId(14); LS.set('id', ID);
+    if (st.peer) { const old = st.peer; st.peer = null; try { old.destroy(); } catch (e) {} st.conns = []; updViewers(); setTimeout(connectPeer, 1500); }
+    fillSheet(); toast('Ny kode laget. Skann QR-koden på nytt.');
+  };
+
+  // Søk etter holdeplass
+  let stopT;
+  $('stopQ').addEventListener('input', e => {
+    clearTimeout(stopT);
+    const q = e.target.value.trim();
+    if (q.length < 3) { $('stopRes').innerHTML = ''; return; }
+    stopT = setTimeout(async () => {
+      try {
+        const r = await fetch('https://api.entur.io/geocoder/v1/autocomplete?lang=no&size=6&layers=venue&text=' + encodeURIComponent(q), { headers: { 'ET-Client-Name': 'privat-hjemmemonitor' } });
+        const j = await r.json();
+        $('stopRes').innerHTML = '';
+        j.features.forEach(f => {
+          const p = f.properties; if (!/^NSR:StopPlace:\d+$/.test(p.id)) return;
+          const b = document.createElement('button');
+          b.textContent = p.name + (p.locality ? ', ' + p.locality : '');
+          b.onclick = () => {
+            S.stopId = p.id; S.stopName = b.textContent; S.place = p.locality || p.name;
+            S.lat = Math.round(f.geometry.coordinates[1] * 1e4) / 1e4; S.lon = Math.round(f.geometry.coordinates[0] * 1e4) / 1e4;
+            saveS(); $('stopRes').innerHTML = ''; $('stopQ').value = ''; $('stopNow').textContent = 'Valgt: ' + S.stopName;
+            departures(); weather(); toast('Holdeplass lagret');
+          };
+          $('stopRes').appendChild(b);
+        });
+        if (!$('stopRes').children.length) $('stopRes').innerHTML = '<p class="small mute">Fant ingen holdeplass.</p>';
+      } catch (err) { $('stopRes').innerHTML = '<p class="small mute">Søket feilet.</p>'; }
+    }, 400);
+  });
+
+  $('armBtn').onclick = () => setArmed(!st.armed);
+  $('testBtn').onclick = () => {
+    if (!S.ntfy) { toast('Slå på ntfy-varsler i innstillingene først'); return; }
+    sendNtfy('motion', true);
+  };
+
+  // =====================================================================
+  //  SEER (iPhonen)
+  // =====================================================================
+  const V = { id: '', peer: null, conn: null, armed: true, rt: null, log: [] };
+  function vState(t) { $('vState').textContent = t; }
+  function vRetry() { clearTimeout(V.rt); V.rt = setTimeout(vConnect, 8000); }
+  function vArm() { const b = $('vArm'); b.textContent = V.armed ? 'Vakt PÅ' : 'Vakt AV'; b.className = V.armed ? 'on' : ''; }
+  function vRenderLog() {
+    $('vLog').innerHTML = V.log.slice(0, 15).map(e => '<div><span>' + (e.k === 'motion' ? 'Bevegelse' : 'Lyd') + '</span><span class="mute">' +
+      new Date(e.at).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }) + ' kl. ' + hhmm(e.at) + '</span></div>').join('') ||
+      '<p class="mute">Ingen ennå.</p>';
+  }
+  function vData(d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'hello') { V.armed = !!d.armed; vArm(); V.log = Array.isArray(d.log) ? d.log : []; vRenderLog(); $('vTopic').textContent = String(d.topic || ''); }
+    else if (d.t === 'armed') { V.armed = !!d.v; vArm(); }
+    else if (d.t === 'lvl') { setBar($('vmB'), $('vmV'), +d.m || 0, +d.mt || 1); setBar($('vsB'), $('vsV'), +d.s || 0, +d.stt || 1); }
+    else if (d.t === 'ev' && d.ev) {
+      V.log.unshift(d.ev); vRenderLog();
+      const f = $('vFlash'); f.textContent = (d.ev.k === 'motion' ? 'Bevegelse' : 'Lyd') + ' kl. ' + hhmm(d.ev.at); show(f, true);
+      setTimeout(() => show(f, false), 6000);
+    }
+  }
+  function vConnect() {
+    if (typeof window.Peer !== 'function') { vState('Kunne ikke laste tilkoblingen. Sjekk nettet og last siden på nytt.'); return; }
+    if (V.peer) { try { V.peer.destroy(); } catch (e) {} }
+    const p = new Peer({ debug: 0 }); V.peer = p;
+    vState('Kobler til …');
+    p.on('open', () => {
+      const c = p.connect('hm-' + V.id, { reliable: true, serialization: 'json' }); V.conn = c;
+      c.on('open', () => vState('Tilkoblet, venter på bilde …'));
+      c.on('data', vData);
+      c.on('close', () => { if (V.peer === p) { vState('Frakoblet, prøver igjen …'); vRetry(); } });
+    });
+    p.on('call', call => {
+      call.answer();
+      call.on('stream', s => { const v = $('rv'); v.srcObject = s; v.play().catch(() => {}); vState('Direkte'); });
+    });
+    p.on('error', e => {
+      vState(e.type === 'peer-unavailable' ? 'Finner ikke iPaden. Er vakta startet? Prøver igjen …' : 'Tilkoblingsfeil (' + e.type + '), prøver igjen …');
+      vRetry();
+    });
+  }
+  async function startViewer(id) {
+    show($('start'), false); show($('viewer'), true);
+    V.id = id; LS.set('viewId', id);
+    if (location.hash !== '#se') history.replaceState(null, '', BASE + '#se'); // fjerner koden fra adressefeltet
+    vArm(); vRenderLog();
+    if (await loadPeer()) vConnect(); else vState('Kunne ikke laste tilkoblingen. Sjekk nettet.');
+  }
+  $('vSound').onclick = () => {
+    const v = $('rv'); v.muted = !v.muted; v.play().catch(() => {});
+    $('vSound').textContent = v.muted ? 'Slå på lyd' : 'Slå av lyd'; $('vSound').className = v.muted ? 'pri' : '';
+  };
+  $('vArm').onclick = () => { if (V.conn && V.conn.open) V.conn.send({ t: 'arm', v: !V.armed }); else toast('Ikke tilkoblet ennå'); };
+  $('vSnap').onclick = () => {
+    const v = $('rv'); if (!v.videoWidth) { toast('Ingen bilde ennå'); return; }
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    $('snapImg').src = c.toDataURL('image/jpeg', 0.92); show($('snap'), true);
+  };
+  $('snapClose').onclick = () => show($('snap'), false);
+  $('vCopy').onclick = () => {
+    const t = $('vTopic').textContent;
+    if (!/^hm-/.test(t)) { toast('Emnet vises når iPaden er koblet til'); return; }
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast('Kopiert'), () => toast(t));
+    else toast(t);
+  };
+
+  // =====================================================================
+  //  Oppstart: #se-KODE = seer, ellers stasjon
+  // =====================================================================
+  const h = location.hash;
+  if (h.indexOf('#se-') === 0 && /^[a-z0-9]{6,40}$/.test(h.slice(4))) startViewer(h.slice(4));
+  else if (h === '#se' && LS.get('viewId', '')) startViewer(LS.get('viewId', ''));
+  else {
+    if (LS.get('viewId', '')) show($('bViewer'), true);
+    if (h === '#se') $('start').querySelector('p').textContent = 'Skann QR-koden fra iPaden (⚙︎ Innstillinger) for å koble denne telefonen til kameraet.';
+    $('bStart').onclick = startStation;
+    $('bInfo').onclick = () => { startInfo(); show($('camCard'), true); $('armBtn').disabled = true; $('testBtn').disabled = true; };
+    $('bViewer').onclick = () => startViewer(LS.get('viewId', ''));
+  }
+})();
+</script>
+</body>
+</html>
