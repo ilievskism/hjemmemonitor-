@@ -234,7 +234,8 @@
     else if (m.t === 'ping') sendObj(conn, { t: 'pong' });
     else if (m.t === 'testpush') {
       const tm = memberById(m.member);
-      if (tm) ntfy(tm.topic, tm.lang === 'mk' ? 'Тест од домашниот iPad' : 'Test fra hjemme-iPaden', tm.lang === 'mk' ? 'Известувањата работат 🎉' : 'Varslene virker 🎉 Nå kan barna ringe deg.', { tags: 'tada', hash: openLink(tm.id) });
+      if (tm) ntfy(tm.topic, tm.lang === 'mk' ? 'Тест од домашниот iPad' : 'Test fra hjemme-iPaden', tm.lang === 'mk' ? 'Известувањата работат 🎉' : 'Varslene virker 🎉 Nå kan barna ringe deg.', { tags: 'tada', hash: openLink(tm.id) })
+        .then(how => { toast('ntfy: ' + how, 8000); sendObj(conn, { t: 'testres', how: how }); });
     }
     else if (m.t === 'iam') { conn._member = String(m.member || ''); pushPresence(); }
     else if (m.t === 'relay') deliver(m.to, Object.assign({}, m.msg, { fromDev: conn._dev }));
@@ -284,6 +285,7 @@
       render();
     } else if (m.t === 'op') { ackOp(m.op); applyOp(m.op); saveState(); render(); }
     else if (m.t === 'pong') NET.lastPong = Date.now();
+    else if (m.t === 'testres') { $('nDiag').textContent = L('iPaden sier: ', 'iPad: ') + String(m.how); show($('nDiag'), true); }
     else if (m.t === 'presence') { NET.online = m.online || []; onPresence(); }
     else if (m.t === 'relay') handleRelay(m.msg);
     else if (m.t === 'imgdata') { IMG[m.id] = m.d; DB.set('img:' + m.id, m.d); fillImgs(); }
@@ -327,14 +329,23 @@
   async function ntfy(topic, title, msg, opt) {
     opt = opt || {};
     const q = 'title=' + enc(title) + '&tags=' + (opt.tags || 'house') + '&priority=' + (opt.p || 3) + '&click=' + enc(BASE + (opt.hash || ''));
+    let e1 = '';
     try {
       const r = await fetch('https://ntfy.sh/' + topic + '?' + q, { method: 'POST', body: msg });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return 'ok';
     } catch (e) {
+      e1 = String(e && e.message || e);
       const g = '/publish?message=' + enc(msg) + '&' + q;
-      try { await fetch('https://ntfy.sh/' + topic + g, { mode: 'no-cors' }); return 'get'; }
-      catch (e2) { const img = new Image(); img.src = 'http://ntfy.sh/' + topic + g; return 'http'; }  // iOS 12 klarer ikke https mot ntfy.sh
+      try { await fetch('https://ntfy.sh/' + topic + g, { mode: 'no-cors' }); return 'get (' + e1 + ')'; }
+      catch (e2) {
+        // iOS 12 klarer ikke https mot ntfy.sh – send som vanlig http-bilde
+        return await new Promise(res => {
+          const img = new Image(), t = setTimeout(() => res('http, ingen svar (' + e1 + ')'), 8000);
+          img.onload = img.onerror = () => { clearTimeout(t); res('http sendt (' + e1 + ' / ' + String(e2 && e2.message || e2) + ')'); };
+          img.src = 'http://ntfy.sh/' + topic + g;
+        });
+      }
     }
   }
   const openLink = (id, view) => '#join-' + CFG.fam + '-' + id + (view ? '-' + view : '');
@@ -688,6 +699,11 @@
     }
     toast(L('Test sendt – vent noen sekunder', 'Тестот е испратен – почекај неколку секунди'), 4000);
     show($('nAsk'), true);
+  };
+  $('nTestMe').onclick = async () => {
+    const m = me(); if (!m) return;
+    const how = await ntfy(m.topic, L('Test fra telefonen', 'Тест од телефонот'), L('Emnet ditt i ntfy er riktig 👍', 'Темата е точна 👍'), { tags: 'white_check_mark', hash: openLink(m.id) });
+    $('nDiag').textContent = L('Telefonen sendte: ', 'Телефон: ') + how; show($('nDiag'), true); show($('nAsk'), true);
   };
   $('nYes').onclick = () => { LS.set('notifOk', true); renderHome(); toast(L('Supert! Nå får du varsel når noen ringer.', 'Одлично! Сега ќе добиваш известувања.'), 4000); };
   $('nNo').onclick = () => show($('nHelp'), true);
