@@ -230,6 +230,10 @@
     if (!conn._dev) return;
     if (m.t === 'op' && m.op) hubOp(m.op);
     else if (m.t === 'ping') sendObj(conn, { t: 'pong' });
+    else if (m.t === 'testpush') {
+      const tm = memberById(m.member);
+      if (tm) ntfy(tm.topic, tm.lang === 'mk' ? 'Тест од домашниот iPad' : 'Test fra hjemme-iPaden', tm.lang === 'mk' ? 'Известувањата работат 🎉' : 'Varslene virker 🎉 Nå kan barna ringe deg.', { tags: 'tada', hash: openLink(tm.id) });
+    }
     else if (m.t === 'iam') { conn._member = String(m.member || ''); pushPresence(); }
     else if (m.t === 'relay') deliver(m.to, Object.assign({}, m.msg, { fromDev: conn._dev }));
     else if (m.t === 'img') DB.get('img:' + m.id).then(d => { if (d) sendObj(conn, { t: 'imgdata', id: m.id, d: d }); });
@@ -624,6 +628,10 @@
       return '<button class="callBtn" data-call="' + esc(x.id) + '">' + avHtml(x, online) + '<b>' + esc(x.name) + '</b><span>' +
         (online ? L('Er på nå', 'Е тука сега') : L('Får varsel', 'Ќе добие известување')) + '</span></button>';
     }).join('') || '<div class="empty">' + L('Legg til flere i familien under ⚙︎', 'Додај членови под ⚙︎') + '</div>';
+    // Varsel-oppsett på forsiden til det er bekreftet at varsler kommer frem
+    const needN = !!m && (m.role === 'adult' || m.role === 'grand') && !LS.get('notifOk', false);
+    show($('notifCard'), needN);
+    if (needN) $('nTopic').textContent = m.topic;
     // Se hjemme / vakt (voksne)
     const hc = S.hubcfg || {};
     show($('watchCard'), amAdult());
@@ -658,6 +666,20 @@
     const id = b.getAttribute('data-call');
     unlockAudio(); startCall(id, true);
   });
+  $('nCopy').onclick = () => copyText($('nTopic').textContent);
+  $('nTestHub').onclick = () => {
+    const m = me(); if (!m) return;
+    if (CFG.hub) { ntfy(m.topic, 'Test', 'OK', { tags: 'tada' }); }
+    else if (!sendObj(NET.hub, { t: 'testpush', member: m.id })) {
+      // Hjemme-iPaden er ikke tilkoblet – send testen herfra i stedet
+      ntfy(m.topic, L('Test fra Familie', 'Тест од Семејство'), L('Varslene virker 🎉', 'Известувањата работат 🎉'), { tags: 'tada', hash: openLink(m.id) });
+    }
+    toast(L('Test sendt – vent noen sekunder', 'Тестот е испратен – почекај неколку секунди'), 4000);
+    show($('nAsk'), true);
+  };
+  $('nYes').onclick = () => { LS.set('notifOk', true); renderHome(); toast(L('Supert! Nå får du varsel når noen ringer.', 'Одлично! Сега ќе добиваш известувања.'), 4000); };
+  $('nNo').onclick = () => show($('nHelp'), true);
+  $('showNotif').onclick = () => { LS.set('notifOk', false); show($('settings'), false); setView('home'); };
   $('watchBtn').onclick = () => {
     if (CFG.hub) { toast(L('Dette er hjemme-iPaden', 'Ова е домашниот iPad')); return; }
     if (!sendObj(NET.hub, { t: 'watch' })) toast(L('Ikke kontakt med hjemme', 'Нема врска со дома'));

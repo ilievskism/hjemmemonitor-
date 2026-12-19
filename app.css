@@ -221,3 +221,7 @@ main{padding:4px 16px 110px;max-width:1100px;margin:0 auto}
   #watchRow .btn{flex:1}
   #watchRow .btn + .btn{margin-left:8px}
 }
+
+.nstep{display:flex;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.nstep > b{width:32px;height:32px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;margin-right:12px}
+a.btn{text-decoration:none;color:var(--ink)}
