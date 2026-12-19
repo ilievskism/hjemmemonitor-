@@ -705,6 +705,13 @@
     const how = await ntfy(m.topic, L('Test fra telefonen', 'Тест од телефонот'), L('Emnet ditt i ntfy er riktig 👍', 'Темата е точна 👍'), { tags: 'white_check_mark', hash: openLink(m.id) });
     $('nDiag').textContent = L('Telefonen sendte: ', 'Телефон: ') + how; show($('nDiag'), true); show($('nAsk'), true);
   };
+  $('nOwnSave').onclick = () => {
+    const m = me(), t = $('nOwn').value.trim().replace(/^https?:\/\//, '').replace(/^ntfy\.sh\//, '');
+    if (!m) return;
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(t)) { toast(L('Emnet kan bare ha bokstaver, tall, - og _', 'Само букви, бројки, - и _')); return; }
+    doOp({ k: 'member.put', m: { id: m.id, topic: t } });
+    $('nOwn').value = ''; toast(L('Lagret! Trykk test A og B nå.', 'Зачувано! Притисни тест А и Б.'), 4000);
+  };
   $('nYes').onclick = () => { LS.set('notifOk', true); renderHome(); toast(L('Supert! Nå får du varsel når noen ringer.', 'Одлично! Сега ќе добиваш известувања.'), 4000); };
   $('nNo').onclick = () => show($('nHelp'), true);
   $('showNotif').onclick = () => { LS.set('notifOk', false); show($('settings'), false); setView('home'); };

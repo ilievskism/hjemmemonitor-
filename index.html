@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=10">
 </head>
 <body>
 
@@ -34,6 +34,8 @@
       <div class="nstep"><b>1</b><div class="grow"><span data-no="Hent ntfy fra App Store" data-mk="Симни ntfy од App Store"></span><br><a class="btn" style="margin-top:6px" href="https://apps.apple.com/app/id1625396347" target="_blank" rel="noopener" data-no="Åpne App Store" data-mk="Отвори App Store"></a></div></div>
       <div class="nstep"><b>2</b><div class="grow"><span data-no="Trykk Kopier her:" data-mk="Притисни Копирај тука:"></span><div class="row" style="margin-top:6px"><span class="code grow" id="nTopic" style="font-size:16px"></span><button class="btn pri" id="nCopy" data-no="Kopier" data-mk="Копирај"></button></div></div></div>
       <div class="nstep"><b>3</b><div class="grow" data-no="Åpne ntfy → trykk + → hold fingeren i feltet og velg Lim inn → trykk Subscribe → tillat varsler." data-mk="Отвори ntfy → притисни + → држи го прстот во полето и избери Залепи → притисни Subscribe → дозволи известувања."></div></div>
+      <div class="nstep"><b>★</b><div class="grow"><span data-no="Har du allerede et emne i ntfy som virker (f.eks. hm-…)? Skriv det her, så brukes det i stedet:" data-mk="Веќе имаш тема во ntfy што работи (пр. hm-…)? Напиши ја тука:"></span>
+        <div class="row" style="margin-top:6px"><input type="text" id="nOwn" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="hm-…"><button class="btn pri" id="nOwnSave" data-no="Bruk" data-mk="Користи"></button></div></div></div>
       <div class="nstep"><b>4</b><div class="grow"><span data-no="Test at det virker:" data-mk="Тестирај дали работи:"></span><div style="margin-top:6px"><button class="btn" id="nTestMe" data-no="A: Test fra denne telefonen" data-mk="А: Тест од овој телефон"></button></div><div style="margin-top:8px"><button class="btn blue" id="nTestHub" data-no="B: Test fra hjemme-iPaden" data-mk="Б: Тест од домашниот iPad"></button></div><p class="small mute hide" id="nDiag" style="margin:8px 0 0"></p></div></div>
       <div id="nAsk" class="hide" style="margin-top:10px"><b data-no="Fikk du varselet?" data-mk="Дали го доби известувањето?"></b>
         <div style="margin-top:6px"><button class="btn ok" id="nYes" data-no="Ja, det kom 🎉" data-mk="Да, стигна 🎉"></button><button class="btn" id="nNo" data-no="Nei" data-mk="Не"></button></div></div>
@@ -279,6 +281,6 @@ window.onerror = function (msg, src, line) {
 };
 window.addEventListener('unhandledrejection', function (ev) { window.onerror(String(ev.reason && (ev.reason.message || ev.reason))); });
 </script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
