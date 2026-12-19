@@ -207,6 +207,7 @@
       setTimeout(() => { if (NET.peer === p && p.disconnected) restart(2000); }, 15000);
     });
     p.on('error', e => {
+      if (e.type === 'peer-unavailable') { NET.miss = (NET.miss || 0) + 1; if (NET.miss >= 2 && !S) show($('joinFix'), true); }
       if (e.type === 'peer-unavailable') { setNet(false, L('Hjemme-iPaden er ikke på', 'Домашниот iPad не е вклучен')); clearTimeout(NET.retryT); NET.retryT = setTimeout(connectHub, 10000); }
       else if (e.type === 'unavailable-id') restart(12000);
       else if (/network|server-error|socket-error|socket-closed/.test(e.type)) restart(10000);
@@ -255,7 +256,15 @@
   function connectHub() {
     if (!NET.peer || NET.peer.destroyed) return;
     const c = NET.peer.connect(peerIdOf('hub'), { reliable: true, serialization: 'json' });
+    setNet(false, L('Leter etter hjemme-iPaden …', 'Се бара домашниот iPad …'));
+    const hang = setTimeout(() => {
+      if (NET.hub === c || c.open) return;
+      try { c.close(); } catch (e) {}
+      setNet(false, L('Fant iPaden, men fikk ikke forbindelse. Prøver igjen …', 'Нема врска со iPad. Се обидува пак …'));
+      clearTimeout(NET.retryT); NET.retryT = setTimeout(connectHub, 3000);
+    }, 15000);
     c.on('open', () => {
+      clearTimeout(hang); NET.miss = 0; show($('joinFix'), false);
       NET.hub = c; setNet(true);
       sendObj(c, { t: 'hello', dev: CFG.dev, member: CFG.member || '', sess: SESSION });
       NET.queue.forEach(op => sendObj(c, { t: 'op', op: op }));
@@ -299,6 +308,8 @@
   }
   function setNet(on, txt) {
     NET.netState = [on, txt];
+    const js = $('joinStatus');
+    if (js) { js.textContent = txt || (on ? L('Tilkoblet – henter familien …', 'Поврзано – се вчитува …') : L('Kobler til …', 'Се поврзува …')); $('joinCode').textContent = CFG ? L('Familiekode: ', 'Код: ') + CFG.fam : ''; }
     const d = $('netDot'); d.className = on ? 'on' : '';
     d.querySelector('span').textContent = txt || (on ? (CFG && CFG.hub ? L('Hjemme-iPad', 'Домашен iPad') : L('Tilkoblet', 'Поврзано')) : L('Ikke tilkoblet', 'Не е поврзано'));
     const b = $('banner');
@@ -987,7 +998,7 @@
       ['motionSens', 'soundSens'].forEach(k => { $('h_' + k).value = hc[k]; $('h_' + k + 'V').textContent = hc[k]; });
       $('stopNow').textContent = hc.stopName ? L('Valgt: ', 'Избрано: ') + hc.stopName : '';
     }
-    $('aboutTxt').textContent = 'Familie v1 · ' + (CFG.hub ? L('Denne iPaden er hjemme-iPaden og lagrer alt.', 'Овој iPad чува сè.') : L('Lagret hos hjemme-iPaden.', 'Се чува на домашниот iPad.')) + ' · ' + L('Enhet', 'Уред') + ' ' + (CFG.hub ? 'hub' : CFG.dev);
+    $('aboutTxt').textContent = 'Familie v1 · ' + (CFG.hub ? L('Denne iPaden er hjemme-iPaden og lagrer alt.', 'Овој iPad чува сè.') : L('Lagret hos hjemme-iPaden.', 'Се чува на домашниот iPad.')) + ' · ' + L('Familiekode', 'Код') + ' ' + CFG.fam + ' · ' + L('Enhet', 'Уред') + ' ' + (CFG.hub ? 'hub' : CFG.dev);
     renderSettingsLists();
   }
   function renderSettingsLists() {
@@ -1126,6 +1137,7 @@
     }
     render();
   }
+  $('joinRetry').onclick = () => location.reload();
   $('tapBtn').onclick = () => { unlockAudio(); show($('tapStart'), false); startDeviceMedia(); };
 
   async function boot() {
