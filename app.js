@@ -648,11 +648,11 @@
     const list = S.members.filter(x => x.id !== CFG.member && x.role !== 'kid' && !(home && x.role === 'home'));
     $('callGrid').innerHTML = list.map(x => {
       const online = x.role === 'home' ? homeOnline : on.indexOf(x.id) >= 0;
-      return '<button class="callBtn" data-call="' + esc(x.id) + '">' + avHtml(x, online) + '<b>' + esc(x.name) + '</b><span>' +
-        (online ? L('Er på nå', 'Е тука сега') : L('Får varsel', 'Ќе добие известување')) + '</span></button>';
+      return '<button class="callBtn" data-call="' + esc(x.id) + '">' + avHtml(x, online && !x.ft) + '<b>' + esc(x.name) + '</b><span>' +
+        (x.ft ? '📞 FaceTime' : online ? L('Er på nå', 'Е тука сега') : L('Får varsel', 'Ќе добие известување')) + '</span></button>';
     }).join('') || '<div class="empty">' + L('Legg til flere i familien under ⚙︎', 'Додај членови под ⚙︎') + '</div>';
     // Varsel-oppsett på forsiden til det er bekreftet at varsler kommer frem
-    const needN = !!m && (m.role === 'adult' || m.role === 'grand') && !LS.get('notifOk', false);
+    const needN = !!m && (m.role === 'adult' || m.role === 'grand') && !m.ft && !LS.get('notifOk', false);
     show($('notifCard'), needN);
     if (needN) $('nTopic').textContent = m.topic;
     // Se hjemme / vakt (voksne)
@@ -686,7 +686,9 @@
   }
   $('callGrid').addEventListener('click', e => {
     const b = e.target.closest('[data-call]'); if (!b) return;
-    const id = b.getAttribute('data-call');
+    const id = b.getAttribute('data-call'), m = memberById(id);
+    // Har personen FaceTime lagret, ringer vi med FaceTime – det ringer som en ekte samtale, også når telefonen er låst
+    if (m && m.ft) { location.href = 'facetime://' + String(m.ft).replace(/[\s()-]/g, ''); return; }
     unlockAudio(); startCall(id, true);
   });
   $('nCopy').onclick = () => copyText($('nTopic').textContent);
@@ -1065,7 +1067,8 @@
     const m = memberById(id); if (!m) return;
     editId = id; editEmo = m.av;
     $('memTitle').textContent = m.av + ' ' + m.name;
-    $('memName').value = m.name; $('memLang').value = m.lang || 'no';
+    $('memName').value = m.name; $('memLang').value = m.lang || 'no'; $('memFt').value = m.ft || '';
+    show($('memFtBox'), m.role !== 'kid');
     $('memRole').innerHTML = Object.keys(ROLES).map(r => '<option value="' + r + '">' + L(ROLES[r][0], ROLES[r][1]) + '</option>').join('');
     $('memRole').value = m.role;
     $('memEmo').innerHTML = EMOJI.map(x => '<button data-emo="' + x + '" class="' + (x === m.av ? 'on' : '') + '">' + x + '</button>').join('');
@@ -1080,7 +1083,9 @@
   }
   $('memEmo').addEventListener('click', e => { const b = e.target.closest('[data-emo]'); if (!b) return; editEmo = b.getAttribute('data-emo'); document.querySelectorAll('#memEmo button').forEach(x => x.classList.toggle('on', x === b)); });
   $('memSave').onclick = () => {
-    doOp({ k: 'member.put', m: { id: editId, name: $('memName').value.trim() || '?', av: editEmo, role: $('memRole').value, lang: $('memLang').value } });
+    const ft = $('memFt').value.trim().slice(0, 80);
+    if (ft && !/^(\+?[0-9 ()-]{5,20}|[^\s@]+@[^\s@]+\.[^\s@]+)$/.test(ft)) { toast(L('Skriv et telefonnummer eller en e-post', 'Внеси број или е-пошта')); return; }
+    doOp({ k: 'member.put', m: { id: editId, name: $('memName').value.trim() || '?', av: editEmo, role: $('memRole').value, lang: $('memLang').value, ft: ft } });
     show($('memSheet'), false); renderSettings();
   };
   $('memDel').onclick = () => {

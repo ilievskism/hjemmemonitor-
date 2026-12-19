@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="app.css?v=11">
 </head>
 <body>
 
@@ -179,6 +179,8 @@
     <div class="fld"><label data-no="Rolle" data-mk="Улога"></label><select id="memRole"></select></div>
     <div class="fld"><label data-no="Språk" data-mk="Јазик"></label><select id="memLang"><option value="no">Norsk</option><option value="mk">Македонски</option></select></div>
   </div>
+  <div class="fld" id="memFtBox"><label data-no="FaceTime (telefonnummer eller Apple-ID e-post) – da ringer knappen med FaceTime" data-mk="FaceTime (телефонски број или Apple-ID е-пошта)"></label>
+    <input type="text" id="memFt" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-ph-no="f.eks. +47 912 34 567" data-ph-mk="пр. +389 70 123 456"></div>
   <button class="btn pri" id="memSave" data-no="Lagre" data-mk="Зачувај"></button>
   <button class="btn ghost" id="memDel" data-no="Slett" data-mk="Избриши"></button>
   <div id="memTestBox">
@@ -281,6 +283,6 @@ window.onerror = function (msg, src, line) {
 };
 window.addEventListener('unhandledrejection', function (ev) { window.onerror(String(ev.reason && (ev.reason.message || ev.reason))); });
 </script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
