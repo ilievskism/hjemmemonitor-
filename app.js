@@ -321,7 +321,10 @@
       catch (e2) { const img = new Image(); img.src = 'http://ntfy.sh/' + topic + g; return 'http'; }  // iOS 12 klarer ikke https mot ntfy.sh
     }
   }
-  function pushTo(ids, title, msg, opt) { ids.forEach(id => { const m = memberById(id); if (m && m.topic) ntfy(m.topic, title, msg, opt); }); }
+  const openLink = (id, view) => '#join-' + CFG.fam + '-' + id + (view ? '-' + view : '');
+  function pushTo(ids, title, msg, opt) {
+    ids.forEach(id => { const m = memberById(id); if (m && m.topic) ntfy(m.topic, title, msg, Object.assign({}, opt || {}, { hash: openLink(id, opt && opt.view) })); });
+  }
 
   // =========================================================== Kamera/mikrofon på iPadene
   let DEVSTREAM = null, AC = null;
@@ -384,10 +387,10 @@
     const devs = devicesFor(memberId);
     devs.forEach(placeCall);
     const who = nm(me());
-    pushTo(pushTargets(memberId), L(who + ' ringer deg', who + ' те повикува'), L('Trykk for å svare', 'Притисни за да одговориш'), { tags: 'telephone_receiver', p: 5, hash: '#svar' });
-    setCallStatus(devs.length ? L('Ringer …', 'Ѕвони …') : L('Venter på at de åpner appen …', 'Се чека да ја отворат апликацијата …'));
+    pushTo(pushTargets(memberId), L(who + ' ringer deg', who + ' те повикува'), L('Trykk for å svare', 'Притисни за да одговориш'), { tags: 'telephone_receiver', p: 5 });
+    setCallStatus(devs.length ? L('Ringer …', 'Ѕвони …') : L('Varsel sendt – venter på at de åpner appen …', 'Известување испратено – се чека …'));
     ringtone(true, true);
-    CALL.timer = setTimeout(() => { if (CALL && CALL.state !== 'live') endCall(L('Ingen svarte', 'Никој не одговори')); }, 75000);
+    CALL.timer = setTimeout(() => { if (CALL && CALL.state !== 'live') endCall(L('Ingen svarte', 'Никој не одговори')); }, 120000);
   }
   function placeCall(o) {
     const A = CALL, dev = o.dev, key = dev + ':' + (o.sess || '');
@@ -551,7 +554,7 @@
           const what = k === 'motion' ? ['Bevegelse hjemme', 'Движење дома'] : ['Lyd hjemme', 'Звук дома'];
           S.members.filter(m => m.role === 'adult').forEach(m => {
             const mk = m.lang === 'mk';
-            ntfy(m.topic, mk ? what[1] : what[0], (mk ? 'Во ' : 'Kl. ') + hhmm(now), { tags: k === 'motion' ? 'eyes' : 'loud_sound', p: 4, hash: '#se' });
+            ntfy(m.topic, mk ? what[1] : what[0], (mk ? 'Во ' : 'Kl. ') + hhmm(now), { tags: k === 'motion' ? 'eyes' : 'loud_sound', p: 4, hash: openLink(m.id) });
           });
           doOp({ k: 'hubcfg', c: { lastAlert: now, lastKind: k } });
         }
@@ -567,7 +570,7 @@
     document.querySelectorAll('.langSw button').forEach(b => b.classList.toggle('on', b.getAttribute('data-lang') === lang()));
     if (NET.netState && !NET.netState[1]) setNet(NET.netState[0]);
   }
-  let VIEW = 'home';
+  let VIEW = 'home', VIEW_AFTER = '';
   function setView(v) {
     VIEW = v;
     document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
@@ -773,7 +776,7 @@
     const on = onlineMembers(), from = memberById(m.from);
     const away = S.members.filter(x => x.id !== CFG.member && x.id !== m.from && x.role !== 'kid' && x.role !== 'home' && on.indexOf(x.id) < 0).map(x => x.id);
     const txt = m.kind === 'img' ? '📷' : m.kind === 'draw' ? '🎨' : m.text;
-    pushTo(away, nm(from) + ' · ' + L('Familiechat', 'Семеен чет'), txt, { tags: 'speech_balloon', p: 3, hash: '#chat' });
+    pushTo(away, nm(from) + ' · ' + L('Familiechat', 'Семеен чет'), txt, { tags: 'speech_balloon', p: 3, view: 'chat' });
     window.scrollTo(0, document.body.scrollHeight);
   }
   $('sendBtn').onclick = () => {
@@ -1013,6 +1016,8 @@
     const link = BASE + '#join-' + CFG.fam + '-' + m.id;
     $('invLink').textContent = link; $('qr').innerHTML = '';
     show($('inviteBox'), m.role !== 'kid');
+    show($('memTestBox'), m.role === 'adult' || m.role === 'grand');
+    $('memTopic').textContent = m.topic;
     loadQR().then(ok => { if (ok && editId === id) new QRCode($('qr'), { text: link, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); });
     show($('memSheet'), true);
   }
@@ -1026,6 +1031,11 @@
     doOp({ k: 'member.del', id: editId }); show($('memSheet'), false); renderSettings();
   };
   $('memClose').onclick = () => show($('memSheet'), false);
+  $('memTest').onclick = async () => {
+    const m = memberById(editId); if (!m) return;
+    const how = await ntfy(m.topic, L('Test fra ', 'Тест од ') + nm(me()), L('Hvis du ser dette, virker varslene 🎉', 'Ако го гледаш ова, известувањата работат 🎉'), { tags: 'tada', hash: openLink(m.id) });
+    toast(L('Testvarsel sendt til ', 'Испратено до ') + m.name + (how !== 'ok' ? ' (' + how + ')' : ''), 4000);
+  };
   $('copyInv').onclick = () => copyText($('invLink').textContent);
 
   // ---------- Hvem er du?
@@ -1109,12 +1119,13 @@
     nightCheck(); setInterval(nightCheck, 30000);
     if (await loadPeer()) startPeer(); else setNet(false, L('Ingen nett', 'Нема мрежа'));
     const h = location.hash;
-    if (h === '#chat') setView('chat');
+    if (h === '#chat' || VIEW_AFTER === 'chat') setView('chat');
   }
 
   // Lenke: #join-FAMILIE-PERSON
   const h = location.hash;
-  const jm = /^#join-([a-z0-9]{6,20})-([a-z0-9]{4,12})$/.exec(h);
+  const jm = /^#join-([a-z0-9]{6,20})-([a-z0-9]{4,12})(?:-(chat))?$/.exec(h);
+  if (jm && jm[3]) VIEW_AFTER = jm[3];
   if (jm) {
     if (CFG && CFG.fam && CFG.fam !== jm[1] && !window.confirm(L('Denne enheten er med i en annen familie. Bytte?', 'Овој уред е во друго семејство. Да се смени?'))) {
       history.replaceState(null, '', BASE);
