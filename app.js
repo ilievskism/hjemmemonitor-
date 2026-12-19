@@ -143,7 +143,8 @@
   const SESSION = rid(6);   // ny for hver gang appen åpnes – så en «våknet» telefon blir ringt på nytt
 
   // Store meldinger deles opp i biter, så de kommer gjennom i gamle Safari
-  const CH = 14000, partial = {};
+  // iOS 12 (gammel WebRTC) mister meldinger over ca. 16 KB – hold bitene godt under (tegn kan bli 2–3 byte og escapes)
+  const CH = 3000, partial = {};
   function sendObj(conn, obj) {
     if (!conn || !conn.open) return false;
     const s = JSON.stringify(obj);
