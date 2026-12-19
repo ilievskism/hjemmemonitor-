@@ -3,7 +3,7 @@
   "short_name": "Familie",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#fff6ec",
   "theme_color": "#fff6ec",
   "icons": [
