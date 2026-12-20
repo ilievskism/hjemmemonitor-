@@ -362,6 +362,15 @@
   document.addEventListener('touchend', unlockAudio, true);
   document.addEventListener('click', unlockAudio, true);
 
+  // «Speil» på iPadene: et lite vindu der barna ser seg selv
+  function updSelf() {
+    const w = $('selfWrap'); if (!w) return;
+    const on = !!DEVSTREAM && isHomeDevice() && !CALL && LS.get('selfView', true) && VIEW === 'home' && $('settings').classList.contains('hide');
+    if (on && $('selfView').srcObject !== DEVSTREAM) { $('selfView').srcObject = DEVSTREAM; $('selfView').play().catch(() => {}); }
+    show(w, on);
+  }
+  $('selfWrap').onclick = () => $('selfWrap').classList.toggle('big');
+  $('selfChk').onchange = e => { LS.set('selfView', e.target.checked); updSelf(); };
   async function startDeviceMedia() {
     try {
       DEVSTREAM = await navigator.mediaDevices.getUserMedia({
@@ -369,6 +378,7 @@
         audio: { echoCancellation: true }
       });
       const v = $('camLocal'); v.srcObject = DEVSTREAM; v.play().catch(() => {});
+      updSelf();
       if (CFG.hub) startMonitor();
     } catch (e) { toast(L('Fikk ikke bruke kamera/mikrofon: ', 'Нема пристап до камера: ') + (e.name || e), 6000); }
   }
@@ -516,7 +526,7 @@
     if (A.local && A.local !== DEVSTREAM) A.local.getTracks().forEach(t => t.stop());
     if (DEVSTREAM) DEVSTREAM.getTracks().forEach(t => { t.enabled = true; });
     $('rvid').srcObject = null; $('lvid').srcObject = null;
-    show($('call'), false); show($('callTap'), false);
+    show($('call'), false); show($('callTap'), false); updSelf();
     if (CFG.hub) MON.quietUntil = Date.now() + 20000;
     if (reason) toast(reason);
   }
@@ -525,7 +535,7 @@
   function setCallStatus(t) { $('callStatus').textContent = t; }
   function callUI() {
     const A = CALL; if (!A) return;
-    const c = $('call'); show(c, true);
+    const c = $('call'); show(c, true); updSelf();
     const m = memberById(A.member) || (A.role === 'watch' ? S.members.find(x => x.role === 'home') : null);
     $('callAv').outerHTML = avHtml(m).replace('class="av"', 'class="av" id="callAv"');
     $('callName').textContent = nm(m);
@@ -689,6 +699,8 @@
     if (!S || !CFG) return;
     const m = me(), home = isHomeDevice();
     document.body.classList.toggle('kidsHome', home);
+    $('callH').textContent = home ? L('Hvem vil du ringe? 👋', 'Кого сакаш да повикаш? 👋') : L('Ring noen', 'Повикај некого');
+    updSelf();
     show($('bigClock'), home);
     $('helloTxt').textContent = home ? '' : greet() + (m ? ', ' + m.name : '');
     // Ringeknapper: alle med egen enhet + «Hjemme»
@@ -697,6 +709,7 @@
     const list = S.members.filter(x => x.id !== CFG.member && x.role !== 'kid' && !(home && x.role === 'home'));
     $('callGrid').innerHTML = list.map(x => {
       const online = x.role === 'home' ? homeOnline : on.indexOf(x.id) >= 0;
+      if (home) return '<button class="callBtn" style="--c:' + esc(x.color || '#ffe3d8') + '" data-call="' + esc(x.id) + '">' + avHtml(x) + '<b>' + esc(x.name) + '</b><span class="ring">📞 ' + L('Ring', 'Ѕвони') + '</span></button>';
       return '<button class="callBtn" data-call="' + esc(x.id) + '">' + avHtml(x, online && !x.ft) + '<b>' + esc(x.name) + '</b><span>' +
         (x.ft ? '📞 FaceTime' : online ? L('Er på nå', 'Е тука сега') : L('Får varsel', 'Ќе добие известување')) + '</span></button>';
     }).join('') || '<div class="empty">' + L('Legg til flere i familien under ⚙︎', 'Додај членови под ⚙︎') + '</div>';
@@ -1040,8 +1053,8 @@
   $('goalClose').onclick = () => show($('goalSheet'), false);
 
   // =========================================================== Innstillinger
-  $('gearBtn').onclick = () => { renderSettings(); show($('settings'), true); };
-  $('setClose').onclick = () => show($('settings'), false);
+  $('gearBtn').onclick = () => { renderSettings(); show($('settings'), true); updSelf(); };
+  $('setClose').onclick = () => { show($('settings'), false); updSelf(); };
   $('reloadBtn').onclick = () => location.reload();
   $('langSel').onchange = e => {
     CFG.lang = e.target.value; LS.set('cfg', CFG); LS.set('lang', CFG.lang); applyLang(); render(); renderSettings();
@@ -1063,6 +1076,7 @@
     const m = me();
     $('meRow').innerHTML = m ? avHtml(m) + '<div class="grow"><b>' + esc(m.name) + '</b><span class="small mute">' + esc(L(ROLES[m.role][0], ROLES[m.role][1])) + (CFG.hub ? ' · ' + L('lagrer alt', 'чува сè') : '') + '</span></div>' : '';
     $('langSel').value = lang();
+    show($('selfRow'), isHomeDevice()); $('selfChk').checked = LS.get('selfView', true);
     $('myTopic').textContent = m ? m.topic : '';
     $('famIn').value = S.fam.name || '';
     show($('famAdmin'), amAdult() || CFG.hub);

@@ -9,7 +9,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body>
 
@@ -41,7 +43,7 @@
         <div style="margin-top:6px"><button class="btn ok" id="nYes" data-no="Ja, det kom 🎉" data-mk="Да, стигна 🎉"></button><button class="btn" id="nNo" data-no="Nei" data-mk="Не"></button></div></div>
       <p class="small mute hide" id="nHelp" data-no="Sjekk: Innstillinger → Varslinger → ntfy → Tillat varslinger. Og at emnet i ntfy er helt likt det over (begynner med fa-). Prøv så testen igjen." data-mk="Провери: Поставки → Известувања → ntfy → Дозволи. И дека темата е иста (почнува со fa-). Пробај пак."></p>
     </div>
-    <div class="card"><h2 data-no="Ring noen" data-mk="Повикај некого"></h2><div id="callGrid"></div></div>
+    <div class="card" id="callCard"><h2 id="callH" data-no="Ring noen" data-mk="Повикај некого"></h2><div id="callGrid"></div></div>
     <div class="card hide" id="watchCard">
       <h2 data-no="Hjemme nå" data-mk="Дома сега"></h2>
       <div id="watchRow" class="row">
@@ -136,6 +138,7 @@
   <div class="mem" id="meRow"></div>
   <div class="fld"><label data-no="Språk" data-mk="Јазик"></label>
     <select id="langSel"><option value="no">Norsk</option><option value="mk">Македонски</option></select></div>
+  <div class="tg hide" id="selfRow"><span data-no="Vis «speil» – barna ser seg selv i et lite vindu" data-mk="Прикажи „огледало“ – децата се гледаат себеси"></span><input type="checkbox" id="selfChk"></div>
   <button class="btn" id="switchMe" data-no="Bytt person på denne enheten" data-mk="Смени личност на овој уред"></button>
 
   <h3 data-no="Varsler på telefonen" data-mk="Известувања на телефонот"></h3>
@@ -269,6 +272,7 @@
   <canvas id="drawCv"></canvas>
 </div>
 
+<div id="selfWrap" class="hide"><video id="selfView" playsinline autoplay muted></video><span data-no="Det er deg! 😊" data-mk="Тоа си ти! 😊"></span></div>
 <div id="dim" class="hide"></div>
 <video id="camLocal" playsinline autoplay muted style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
 <div id="toast" class="hide"></div>
@@ -283,6 +287,6 @@ window.onerror = function (msg, src, line) {
 };
 window.addEventListener('unhandledrejection', function (ev) { window.onerror(String(ev.reason && (ev.reason.message || ev.reason))); });
 </script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
