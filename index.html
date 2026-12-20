@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body>
 
@@ -19,6 +19,7 @@
 <header id="top">
   <h1 id="famName">Familie</h1>
   <div id="netDot"><i></i><span></span></div>
+  <button id="sleepBtn" class="hide" aria-label="Søvnmodus">🌙</button>
   <button id="gearBtn" aria-label="Innstillinger">⚙︎</button>
 </header>
 <div id="banner" class="hide"></div>
@@ -51,6 +52,7 @@
         <button class="btn blue" id="watchBtn" data-no="Se hjemme" data-mk="Види дома"></button>
         <button class="btn" id="vaktBtn"></button>
       </div>
+      <button class="btn wide hide" id="sleepViewBtn" style="margin-top:12px;background:#2b1d3f;border-color:#2b1d3f;color:#fff"></button>
     </div>
     <div id="homeCols">
       <div>
@@ -264,7 +266,21 @@
   <video id="lvid" playsinline autoplay muted class="hide"></video>
   <div id="callInfo"><div class="av" id="callAv"></div><div id="callName"></div><div id="callStatus"></div></div>
   <button class="btn pri hide" id="callTap" data-no="Trykk for lyd" data-mk="Притисни за звук"></button>
+  <div id="svBox" class="hide">
+    <div class="svMeter"><b id="svBar"></b><s></s></div>
+    <div class="svRow"><button id="svNv"></button><button id="svSens"></button></div>
+  </div>
+  <div id="svAlarm" class="hide">🔔 <span data-no="Lyd fra rommet!" data-mk="Звук од собата!"></span></div>
   <div id="callBtns"></div>
+</div>
+
+<!-- Søvnmodus på iPaden -->
+<div id="sleep" class="hide">
+  <div id="sleepFace"><div class="moon">🌙</div><div id="sleepClock"></div><div class="small" data-no="Søvnmonitor er på" data-mk="Мониторот за спиење е вклучен"></div></div>
+  <div id="sleepCtl" class="hide">
+    <button id="slNoise"></button><button id="slLight"></button>
+    <button id="slEnd" data-no="Hold inne for å avslutte" data-mk="Држи за да заврши"></button>
+  </div>
 </div>
 
 <!-- Tegning -->
@@ -288,6 +304,6 @@ window.onerror = function (msg, src, line) {
 };
 window.addEventListener('unhandledrejection', function (ev) { window.onerror(String(ev.reason && (ev.reason.message || ev.reason))); });
 </script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

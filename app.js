@@ -237,7 +237,7 @@
       if (tm) ntfy(tm.topic, tm.lang === 'mk' ? 'Тест од домашниот iPad' : 'Test fra hjemme-iPaden', tm.lang === 'mk' ? 'Известувањата работат 🎉' : 'Varslene virker 🎉 Nå kan barna ringe deg.', { tags: 'tada', hash: openLink(tm.id) })
         .then(how => { toast('ntfy: ' + how, 8000); sendObj(conn, { t: 'testres', how: how }); });
     }
-    else if (m.t === 'iam') { conn._member = String(m.member || ''); if (m.name !== undefined) conn._name = String(m.name || '').slice(0, 30); pushPresence(); }
+    else if (m.t === 'iam') { conn._member = String(m.member || ''); if (m.name !== undefined) conn._name = String(m.name || '').slice(0, 30); if (m.sleep !== undefined) conn._sleep = !!m.sleep; pushPresence(); }
     else if (m.t === 'relay') deliver(m.to, Object.assign({}, m.msg, { fromDev: conn._dev }));
     else if (m.t === 'img') DB.get('img:' + m.id).then(d => { if (d) sendObj(conn, { t: 'imgdata', id: m.id, d: d }); });
     else if (m.t === 'watch') startWatchFor(conn._dev, conn._member, m.cam);
@@ -249,7 +249,7 @@
   function broadcast(obj) { Object.keys(NET.conns).forEach(d => sendObj(NET.conns[d], obj)); }
   function deliver(dev, msg) { if (dev === 'hub') { handleRelay(msg); return; } const c = NET.conns[dev]; if (c) sendObj(c, { t: 'relay', msg: msg }); }
   function pushPresence() {
-    NET.online = [{ dev: 'hub', member: CFG.member, sess: SESSION, name: LS.get('devName', '') }].concat(Object.keys(NET.conns).map(d => ({ dev: d, member: NET.conns[d]._member, sess: NET.conns[d]._sess, name: NET.conns[d]._name || '' })));
+    NET.online = [{ dev: 'hub', member: CFG.member, sess: SESSION, name: LS.get('devName', ''), sleep: SLEEP.on }].concat(Object.keys(NET.conns).map(d => ({ dev: d, member: NET.conns[d]._member, sess: NET.conns[d]._sess, name: NET.conns[d]._name || '', sleep: !!NET.conns[d]._sleep })));
     broadcast({ t: 'presence', online: NET.online });
     onPresence();
   }
@@ -269,6 +269,7 @@
       clearTimeout(hang); NET.miss = 0; show($('joinFix'), false);
       NET.hub = c; setNet(true);
       sendObj(c, { t: 'hello', dev: CFG.dev, member: CFG.member || '', sess: SESSION, name: LS.get('devName', '') });
+      if (SLEEP.on) sendObj(c, { t: 'iam', member: CFG.member, sleep: true });
       NET.queue.forEach(op => sendObj(c, { t: 'op', op: op }));
       NET.lastPong = Date.now();
     });
@@ -365,7 +366,8 @@
   // «Speil» på iPadene: et lite vindu der barna ser seg selv
   function updSelf() {
     const w = $('selfWrap'); if (!w) return;
-    const on = !!DEVSTREAM && isHomeDevice() && !CALL && LS.get('selfView', true) && VIEW === 'home' && $('settings').classList.contains('hide');
+    const on = !!DEVSTREAM && isHomeDevice() && !CALL && !SLEEP.on && LS.get('selfView', true) && VIEW === 'home' && $('settings').classList.contains('hide');
+    show($('sleepBtn'), !!DEVSTREAM && isHomeDevice());
     if (on && $('selfView').srcObject !== DEVSTREAM) { $('selfView').srcObject = DEVSTREAM; $('selfView').play().catch(() => {}); }
     show(w, on);
   }
@@ -465,8 +467,10 @@
     }
     if (md.watch) {
       if (CALL) { try { mc.close(); } catch (e) {} return; }
-      CALL = { role: 'watch', member: md.from, state: 'live', mc: mc, peerDev: md.fromDev, camName: String(md.name || '') };
-      mc.answer(); mc.on('stream', s => showRemote(s)); mc.on('close', () => { if (CALL && CALL.mc === mc) endCall('', true); });
+      CALL = { role: 'watch', member: md.from, state: 'live', mc: mc, peerDev: md.fromDev, camName: String(md.name || ''), sleepView: WANT_SLEEPVIEW };
+      WANT_SLEEPVIEW = false;
+      const A0 = CALL;
+      mc.answer(); mc.on('stream', s => { showRemote(s); if (A0.sleepView && CALL === A0) { const v = $('rvid'); v.muted = false; v.play().catch(() => show($('callTap'), true)); startSleepView(s); } }); mc.on('close', () => { if (CALL && CALL.mc === mc) endCall('', true); });
       callUI(); return;
     }
     if (CALL) { relay(md.fromDev, { t: 'busy', cid: md.cid }); return; }
@@ -520,7 +524,7 @@
   }
   function endCall(reason, remote) {
     const A = CALL; if (!A) return;
-    if (A.role === 'watch') stopShow(!remote);
+    if (A.role === 'watch') { stopShow(!remote); stopSleepView(); }
     CALL = null; ringtone(false); clearTimeout(A.timer);
     if (!remote) {
       if (A.role === 'caller') Object.keys(A.calls || {}).forEach(k => { const d = k.split(':')[0]; relay(d, { t: d === A.peerDev ? 'hangup' : 'cancel', cid: A.cid }); });
@@ -533,6 +537,7 @@
     if (DEVSTREAM) DEVSTREAM.getTracks().forEach(t => { t.enabled = true; });
     $('rvid').srcObject = null; $('lvid').srcObject = null;
     show($('call'), false); show($('callTap'), false); updSelf();
+    if (SLEEP.on) { show($('sleep'), true); sleepTick(); }
     if (CFG.hub) MON.quietUntil = Date.now() + 20000;
     if (reason) toast(reason);
   }
@@ -542,6 +547,7 @@
   function callUI() {
     const A = CALL; if (!A) return;
     const c = $('call'); show(c, true); updSelf();
+    if (SLEEP.on) show($('sleep'), A.role === 'shown' && !A.video);  // i søvnmodus: hold skjermen mørk når pappa bare snakker
     const m = memberById(A.member) || (A.role === 'watch' ? S.members.find(x => x.role === 'home') : null);
     $('callAv').outerHTML = avHtml(m).replace('class="av"', 'class="av" id="callAv"');
     $('callName').textContent = nm(m) + (A.role === 'watch' && A.camName ? ' · ' + A.camName : '');
@@ -553,8 +559,8 @@
       b = '<button class="cb end" data-c="end">✕</button><button class="cb ans" data-c="ans">✓</button>';
     } else {
       if (A.role === 'watch') {
-        setCallStatus(A.show === 'video' ? L('Direkte hjemme · de SER og HØRER deg', 'Во живо · те гледаат и слушаат') :
-          A.show === 'audio' ? L('Direkte hjemme · de HØRER deg', 'Во живо · те слушаат') : L('Direkte hjemme · de ser deg ikke', 'Во живо · не те гледаат'));
+        setCallStatus((A.sleepView ? '😴 ' + L('Søvnmonitor', 'Монитор за спиење') + ' · ' : '') + (A.show === 'video' ? L('Direkte hjemme · de SER og HØRER deg', 'Во живо · те гледаат и слушаат') :
+          A.show === 'audio' ? L('Direkte hjemme · de HØRER deg', 'Во живо · те слушаат') : L('Direkte hjemme · de ser deg ikke', 'Во живо · не те гледаат')));
         b += '<button class="cb' + (A.show === 'audio' ? ' ans' : '') + '" data-c="talkme">🎤<small>' + L('Snakk', 'Зборувај') + '</small></button>' +
           '<button class="cb' + (A.show === 'video' ? ' ans' : '') + '" data-c="showme">📷<small>' + L('Vis meg', 'Покажи ме') + '</small></button>' +
           '<button class="cb end" data-c="end">✕</button>' +
@@ -627,7 +633,95 @@
     const ids = S.members.filter(m => m.role === 'home').map(m => m.id), mine = CFG.hub ? 'hub' : CFG.dev;
     return NET.online.filter(o => ids.indexOf(o.member) >= 0 && o.dev !== mine).sort((a, b) => (a.dev === 'hub' ? -1 : b.dev === 'hub' ? 1 : 0));
   }
-  function requestWatch(cam) {
+  // =========================================================== Søvnmonitor
+  // iPaden: mørk skjerm, kamera og mikrofon på, valgfri hvit støy og nattlys.
+  const SLEEP = { on: false, noise: null, light: false, ctlT: null };
+  function setSleep(on) {
+    SLEEP.on = on;
+    show($('sleep'), on); updSelf(); nightCheck();
+    if (!on) noise(false);
+    $('sleep').classList.toggle('light', SLEEP.light); sleepTick();
+    if (CFG.hub) pushPresence(); else sendObj(NET.hub, { t: 'iam', member: CFG.member, sleep: on });
+    sleepCtl(false);
+  }
+  function sleepTick() { if (!SLEEP.on) return;  // klokke i søvnmodus
+    const d = new Date(); $('sleepClock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function sleepCtl(on) { clearTimeout(SLEEP.ctlT); show($('sleepCtl'), on); if (on) SLEEP.ctlT = setTimeout(() => show($('sleepCtl'), false), 12000);
+    $('slNoise').textContent = (SLEEP.noise ? '🔊 ' : '🔈 ') + L('Hvit støy', 'Бел шум') + (SLEEP.noise ? ' ' + L('PÅ', 'ВКЛ') : '');
+    $('slLight').textContent = '🌙 ' + L('Nattlys', 'Ноќно светло') + (SLEEP.light ? ' ' + L('PÅ', 'ВКЛ') : ''); }
+  // Brun støy (dyp, rolig «sus») laget med WebAudio – ingen lydfiler
+  function noise(on) {
+    if (!on) { if (SLEEP.noise) { try { SLEEP.noise.src.stop(); } catch (e) {} SLEEP.noise = null; } return; }
+    unlockAudio(); if (!AC || SLEEP.noise) return;
+    const len = AC.sampleRate * 4, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
+    const src = AC.createBufferSource(), g = AC.createGain(); src.buffer = buf; src.loop = true; g.gain.value = 0.35;
+    src.connect(g); g.connect(AC.destination); src.start(0);
+    SLEEP.noise = { src: src };
+  }
+  $('sleepBtn').onclick = () => { if (!DEVSTREAM) { toast(L('Trykk Start først, så kameraet er på', 'Прво притисни Старт')); return; } setSleep(true); };
+  $('sleep').addEventListener('click', e => { if (e.target.closest('button')) return; sleepCtl($('sleepCtl').classList.contains('hide')); });
+  $('slNoise').onclick = () => { noise(!SLEEP.noise); sleepCtl(true); };
+  $('slLight').onclick = () => { SLEEP.light = !SLEEP.light; $('sleep').classList.toggle('light', SLEEP.light); sleepCtl(true); };
+  (function () { // Hold inne i 2 sekunder for å avslutte, så barna ikke slår det av ved et uhell
+    let t = null; const b = $('slEnd');
+    const down = e => { e.preventDefault(); b.classList.add('holding'); t = setTimeout(() => { b.classList.remove('holding'); setSleep(false); }, 2000); };
+    const up = () => { clearTimeout(t); b.classList.remove('holding'); };
+    b.addEventListener('touchstart', down); b.addEventListener('mousedown', down);
+    b.addEventListener('touchend', up); b.addEventListener('mouseup', up); b.addEventListener('mouseleave', up);
+  })();
+  setInterval(sleepTick, 10000);
+
+  // Telefonen: søvnmonitor = «se hjemme» med lys-forsterkning, lydmåler, alarm og skjerm som holder seg på
+  let WANT_SLEEPVIEW = false;
+  const SV = { an: null, buf: null, timer: null, hot: 0, lastAlarm: 0, sens: LS.get('svSens', 2), nv: LS.get('svNv', true), lock: null };
+  const SV_THR = [45, 28, 16];   // lav / middels / høy følsomhet (lydnivå 0–100)
+  function startSleepView(stream) {
+    stopSleepView();
+    unlockAudio();
+    if (AC) {
+      try {
+        const src = AC.createMediaStreamSource(stream); SV.an = AC.createAnalyser(); SV.an.fftSize = 1024; SV.buf = new Uint8Array(1024);
+        const g = AC.createGain(); g.gain.value = 0; src.connect(SV.an); SV.an.connect(g); g.connect(AC.destination);
+      } catch (e) { SV.an = null; }
+    }
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { SV.lock = l; }, () => {}); } catch (e) {}
+    SV.timer = setInterval(() => {
+      if (!SV.an) return;
+      SV.an.getByteTimeDomainData(SV.buf); let sum = 0;
+      for (let i = 0; i < 1024; i++) { const x = (SV.buf[i] - 128) / 128; sum += x * x; }
+      const lvl = Math.min(100, Math.sqrt(sum / 1024) * 400), thr = SV_THR[SV.sens];
+      $('svBar').style.width = Math.min(100, lvl / thr * 60) + '%'; $('svBar').className = lvl >= thr ? 'hot' : '';
+      SV.hot = lvl >= thr ? SV.hot + 1 : 0;
+      if (SV.hot >= 6 && Date.now() - SV.lastAlarm > 30000) { SV.lastAlarm = Date.now(); SV.hot = 0; sleepAlarm(); }
+    }, 300);
+    svUI();
+  }
+  function stopSleepView() {
+    clearInterval(SV.timer); SV.timer = null; SV.an = null; SV.hot = 0;
+    if (SV.lock) { try { SV.lock.release(); } catch (e) {} SV.lock = null; }
+    show($('svBox'), false); $('rvid').style.filter = '';
+  }
+  function sleepAlarm() {
+    const f = $('svAlarm'); show(f, true); setTimeout(() => show(f, false), 8000);
+    if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+    if (AC) { const t0 = AC.currentTime; [0, 0.5, 1].forEach(o => { const os = AC.createOscillator(), g = AC.createGain(); os.frequency.value = 660; os.connect(g); g.connect(AC.destination);
+      g.gain.setValueAtTime(0.0001, t0 + o); g.gain.linearRampToValueAtTime(0.3, t0 + o + 0.03); g.gain.linearRampToValueAtTime(0.0001, t0 + o + 0.35); os.start(t0 + o); os.stop(t0 + o + 0.4); }); }
+  }
+  function svUI() {
+    show($('svBox'), true);
+    $('rvid').style.filter = SV.nv ? 'brightness(2.4) contrast(1.15) saturate(.7)' : '';
+    $('svNv').textContent = '🌙 ' + L('Nattsyn', 'Ноќен вид') + (SV.nv ? ' ' + L('PÅ', 'ВКЛ') : '');
+    $('svSens').textContent = '🔔 ' + L(['Lav', 'Middels', 'Høy'][SV.sens], ['Ниска', 'Средна', 'Висока'][SV.sens]);
+  }
+  $('svNv').onclick = () => { SV.nv = !SV.nv; LS.set('svNv', SV.nv); svUI(); };
+  $('svSens').onclick = () => { SV.sens = (SV.sens + 1) % 3; LS.set('svSens', SV.sens); svUI(); };
+  $('svAlarm').onclick = () => show($('svAlarm'), false);
+  function sleepingCams() { return homeCams().filter(c => c.sleep); }
+  $('sleepViewBtn').onclick = () => { const sc = sleepingCams(); if (sc.length) { unlockAudio(); requestWatch(sc[0].dev, true); } };
+
+  function requestWatch(cam, sleepView) {
+    WANT_SLEEPVIEW = !!sleepView;
     if (!sendObj(NET.hub, { t: 'watch', cam: cam })) { toast(L('Ikke kontakt med hjemme', 'Нема врска со дома')); return; }
     toast(L('Kobler til kameraet …', 'Се поврзува камерата …'));
   }
@@ -753,6 +847,9 @@
       $('vaktBtn').textContent = hc.vakt ? L('Slå av vakt', 'Исклучи') : L('Slå på vakt', 'Вклучи');
       $('lastAlert').textContent = hc.lastAlert ? L('Siste varsel: ', 'Последно: ') + (hc.lastKind === 'sound' ? L('lyd', 'звук') : L('bevegelse', 'движење')) + ' ' + dateLong(new Date(hc.lastAlert)).split(' ').slice(1).join(' ') + ' ' + hhmm(hc.lastAlert) : '';
       $('watchBtn').disabled = !homeOnline;
+      const sc = sleepingCams();
+      show($('sleepViewBtn'), sc.length > 0);
+      if (sc.length) $('sleepViewBtn').textContent = '😴 ' + L('Søvnmonitor', 'Монитор за спиење') + ' · ' + sc.map(c => c.name || L('Hjemme', 'Дома')).join(', ');
     }
     // I dag og i morgen
     const t0 = ymd(new Date()), t1 = ymd(new Date(Date.now() + 864e5));
@@ -852,7 +949,7 @@
   let wakeUntil = 0;
   function nightCheck() {
     const h = new Date().getHours();
-    show($('dim'), !!(S && isHomeDevice() && S.hubcfg.night && (h >= 22 || h < 6) && Date.now() > wakeUntil && !CALL));
+    show($('dim'), !!(S && isHomeDevice() && S.hubcfg.night && (h >= 22 || h < 6) && Date.now() > wakeUntil && !CALL && !SLEEP.on));
   }
   $('dim').onclick = () => { wakeUntil = Date.now() + 90000; nightCheck(); };
 
