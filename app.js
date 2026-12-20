@@ -223,7 +223,7 @@
   }
   function hubMsg(conn, m) {
     if (m.t === 'hello') {
-      conn._dev = String(m.dev || ''); conn._member = String(m.member || ''); conn._sess = String(m.sess || rid(4));
+      conn._dev = String(m.dev || ''); conn._member = String(m.member || ''); conn._sess = String(m.sess || rid(4)); conn._name = String(m.name || '').slice(0, 30);
       const old = NET.conns[conn._dev]; if (old && old !== conn) { try { old.close(); } catch (e) {} }
       NET.conns[conn._dev] = conn;
       sendObj(conn, { t: 'state', s: S });
@@ -237,10 +237,10 @@
       if (tm) ntfy(tm.topic, tm.lang === 'mk' ? 'Тест од домашниот iPad' : 'Test fra hjemme-iPaden', tm.lang === 'mk' ? 'Известувањата работат 🎉' : 'Varslene virker 🎉 Nå kan barna ringe deg.', { tags: 'tada', hash: openLink(tm.id) })
         .then(how => { toast('ntfy: ' + how, 8000); sendObj(conn, { t: 'testres', how: how }); });
     }
-    else if (m.t === 'iam') { conn._member = String(m.member || ''); pushPresence(); }
+    else if (m.t === 'iam') { conn._member = String(m.member || ''); if (m.name !== undefined) conn._name = String(m.name || '').slice(0, 30); pushPresence(); }
     else if (m.t === 'relay') deliver(m.to, Object.assign({}, m.msg, { fromDev: conn._dev }));
     else if (m.t === 'img') DB.get('img:' + m.id).then(d => { if (d) sendObj(conn, { t: 'imgdata', id: m.id, d: d }); });
-    else if (m.t === 'watch') startWatchFor(conn._dev, conn._member);
+    else if (m.t === 'watch') startWatchFor(conn._dev, conn._member, m.cam);
   }
   function hubOp(op) {
     if (op.k === 'msg' && op.img) { IMG[op.m.id] = op.img; DB.set('img:' + op.m.id, op.img); op = Object.assign({}, op); delete op.img; }
@@ -249,7 +249,7 @@
   function broadcast(obj) { Object.keys(NET.conns).forEach(d => sendObj(NET.conns[d], obj)); }
   function deliver(dev, msg) { if (dev === 'hub') { handleRelay(msg); return; } const c = NET.conns[dev]; if (c) sendObj(c, { t: 'relay', msg: msg }); }
   function pushPresence() {
-    NET.online = [{ dev: 'hub', member: CFG.member, sess: SESSION }].concat(Object.keys(NET.conns).map(d => ({ dev: d, member: NET.conns[d]._member, sess: NET.conns[d]._sess })));
+    NET.online = [{ dev: 'hub', member: CFG.member, sess: SESSION, name: LS.get('devName', '') }].concat(Object.keys(NET.conns).map(d => ({ dev: d, member: NET.conns[d]._member, sess: NET.conns[d]._sess, name: NET.conns[d]._name || '' })));
     broadcast({ t: 'presence', online: NET.online });
     onPresence();
   }
@@ -268,7 +268,7 @@
     c.on('open', () => {
       clearTimeout(hang); NET.miss = 0; show($('joinFix'), false);
       NET.hub = c; setNet(true);
-      sendObj(c, { t: 'hello', dev: CFG.dev, member: CFG.member || '', sess: SESSION });
+      sendObj(c, { t: 'hello', dev: CFG.dev, member: CFG.member || '', sess: SESSION, name: LS.get('devName', '') });
       NET.queue.forEach(op => sendObj(c, { t: 'op', op: op }));
       NET.lastPong = Date.now();
     });
@@ -370,6 +370,11 @@
     show(w, on);
   }
   $('selfWrap').onclick = () => $('selfWrap').classList.toggle('big');
+  $('devNameIn').onchange = e => {
+    LS.set('devName', e.target.value.trim().slice(0, 30));
+    if (CFG.hub) pushPresence(); else sendObj(NET.hub, { t: 'iam', member: CFG.member, name: LS.get('devName', '') });
+    toast(L('Navnet er lagret', 'Името е зачувано'));
+  };
   $('selfChk').onchange = e => { LS.set('selfView', e.target.checked); updSelf(); };
   async function startDeviceMedia() {
     try {
@@ -460,7 +465,7 @@
     }
     if (md.watch) {
       if (CALL) { try { mc.close(); } catch (e) {} return; }
-      CALL = { role: 'watch', member: md.from, state: 'live', mc: mc, peerDev: md.fromDev };
+      CALL = { role: 'watch', member: md.from, state: 'live', mc: mc, peerDev: md.fromDev, camName: String(md.name || '') };
       mc.answer(); mc.on('stream', s => showRemote(s)); mc.on('close', () => { if (CALL && CALL.mc === mc) endCall('', true); });
       callUI(); return;
     }
@@ -504,6 +509,7 @@
     $('lvid').srcObject = null; show($('lvid'), false);
   }
   function handleRelay(msg) {
+    if (msg && msg.t === 'watchreq' && msg.to) { sendWatch(String(msg.to)); return; }
     if (msg && CALL && CALL.role === 'watch' && CALL.showCid && msg.cid === CALL.showCid) { stopShow(false); callUI(); toast(L('De la på', 'Тие спуштија')); return; }
     if (msg && msg.t === 'nowatch') { toast(L('Kameraet hjemme er ikke startet', 'Камерата дома не е вклучена')); return; }
     if (!msg || !CALL || msg.cid !== CALL.cid) return;
@@ -538,7 +544,7 @@
     const c = $('call'); show(c, true); updSelf();
     const m = memberById(A.member) || (A.role === 'watch' ? S.members.find(x => x.role === 'home') : null);
     $('callAv').outerHTML = avHtml(m).replace('class="av"', 'class="av" id="callAv"');
-    $('callName').textContent = nm(m);
+    $('callName').textContent = nm(m) + (A.role === 'watch' && A.camName ? ' · ' + A.camName : '');
     c.className = A.state === 'live' && !(A.role === 'shown' && !A.video) ? 'live' : '';
     $('rvid').className = A.role === 'watch' ? 'contain' : '';
     let b = '';
@@ -551,7 +557,8 @@
           A.show === 'audio' ? L('Direkte hjemme · de HØRER deg', 'Во живо · те слушаат') : L('Direkte hjemme · de ser deg ikke', 'Во живо · не те гледаат'));
         b += '<button class="cb' + (A.show === 'audio' ? ' ans' : '') + '" data-c="talkme">🎤<small>' + L('Snakk', 'Зборувај') + '</small></button>' +
           '<button class="cb' + (A.show === 'video' ? ' ans' : '') + '" data-c="showme">📷<small>' + L('Vis meg', 'Покажи ме') + '</small></button>' +
-          '<button class="cb end" data-c="end">✕</button>';
+          '<button class="cb end" data-c="end">✕</button>' +
+          (homeCams().length > 1 ? '<button class="cb" data-c="nextcam">🔄<small>' + L('Bytt', 'Смени') + '</small></button>' : '');
       } else if (A.role === 'shown') {
         const n = nm(m);
         setCallStatus(A.video ? L(n + ' ser dere og vises her', n + ' ве гледа') : L(n + ' snakker til dere', n + ' ви зборува'));
@@ -573,6 +580,11 @@
     else if (c === 'mic' && CALL.local) { const tr = CALL.local.getAudioTracks()[0]; if (tr) { tr.enabled = !tr.enabled; t.className = 'cb' + (tr.enabled ? '' : ' off'); } }
     else if (c === 'cam' && CALL.local) { const tr = CALL.local.getVideoTracks()[0]; if (tr) { tr.enabled = !tr.enabled; t.className = 'cb' + (tr.enabled ? '' : ' off'); } }
     else if (c === 'talkme') toggleShow('audio');
+    else if (c === 'nextcam') {
+      const cams = homeCams(); if (cams.length < 2) return;
+      const i = cams.findIndex(x => x.dev === CALL.peerDev), next = cams[(i + 1) % cams.length];
+      endCall(''); setTimeout(() => requestWatch(next.dev), 400);
+    }
     else if (c === 'showme') toggleShow('video');
     else if (c === 'callhome') { const home = S.members.find(x => x.role === 'home'); endCall(''); if (home) setTimeout(() => startCall(home.id, true), 400); }
   });
@@ -599,9 +611,25 @@
   }
 
   // Voksne kan se hjemme uten å ringe (hub ringer tilbake med kamerabildet)
-  function startWatchFor(dev, memberId) {
-    if (!isAdult(memberById(memberId)) || !DEVSTREAM || !NET.peer) { deliver(dev, { t: 'nowatch' }); return; }
-    NET.peer.call(peerIdOf(dev), DEVSTREAM, { metadata: { watch: 1, from: CFG.member, fromDev: 'hub' } });
+  function startWatchFor(dev, memberId, cam) {
+    if (!isAdult(memberById(memberId))) { deliver(dev, { t: 'nowatch' }); return; }
+    if (cam && cam !== 'hub') { if (NET.conns[cam]) deliver(cam, { t: 'watchreq', to: dev }); else deliver(dev, { t: 'nowatch' }); return; }
+    sendWatch(dev);
+  }
+  // Denne iPaden sender kamerabildet sitt til en voksen som vil se hjemme
+  function sendWatch(toDev) {
+    if (!DEVSTREAM || !NET.peer || !isHomeDevice()) { relay(toDev, { t: 'nowatch' }); return; }
+    NET.peer.call(peerIdOf(toDev), DEVSTREAM, { metadata: { watch: 1, from: CFG.member, fromDev: CFG.hub ? 'hub' : CFG.dev, name: LS.get('devName', '') } });
+  }
+  // Kameraer hjemme som er på nå (alle iPader med rollen «Hjemme»)
+  function homeCams() {
+    if (!S) return [];
+    const ids = S.members.filter(m => m.role === 'home').map(m => m.id), mine = CFG.hub ? 'hub' : CFG.dev;
+    return NET.online.filter(o => ids.indexOf(o.member) >= 0 && o.dev !== mine).sort((a, b) => (a.dev === 'hub' ? -1 : b.dev === 'hub' ? 1 : 0));
+  }
+  function requestWatch(cam) {
+    if (!sendObj(NET.hub, { t: 'watch', cam: cam })) { toast(L('Ikke kontakt med hjemme', 'Нема врска со дома')); return; }
+    toast(L('Kobler til kameraet …', 'Се поврзува камерата …'));
   }
 
   // =========================================================== Vakt: bevegelse og lyd på hub
@@ -781,8 +809,8 @@
   $('showNotif').onclick = () => { LS.set('notifOk', false); show($('settings'), false); setView('home'); };
   $('watchBtn').onclick = () => {
     if (CFG.hub) { toast(L('Dette er hjemme-iPaden', 'Ова е домашниот iPad')); return; }
-    if (!sendObj(NET.hub, { t: 'watch' })) toast(L('Ikke kontakt med hjemme', 'Нема врска со дома'));
-    else toast(L('Kobler til kameraet …', 'Се поврзува камерата …'));
+    const cams = homeCams();
+    requestWatch(cams.length ? cams[0].dev : 'hub');
   };
   $('vaktBtn').onclick = () => doOp({ k: 'hubcfg', c: { vakt: !S.hubcfg.vakt } });
 
@@ -1077,6 +1105,7 @@
     $('meRow').innerHTML = m ? avHtml(m) + '<div class="grow"><b>' + esc(m.name) + '</b><span class="small mute">' + esc(L(ROLES[m.role][0], ROLES[m.role][1])) + (CFG.hub ? ' · ' + L('lagrer alt', 'чува сè') : '') + '</span></div>' : '';
     $('langSel').value = lang();
     show($('selfRow'), isHomeDevice()); $('selfChk').checked = LS.get('selfView', true);
+    show($('devNameRow'), isHomeDevice()); $('devNameIn').value = LS.get('devName', '');
     $('myTopic').textContent = m ? m.topic : '';
     $('famIn').value = S.fam.name || '';
     show($('famAdmin'), amAdult() || CFG.hub);
