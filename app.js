@@ -439,6 +439,15 @@
   }
   function onIncomingCall(mc) {
     const md = mc.metadata || {};
+    if (md.show) {
+      // En voksen som ser hjemme, velger å vise seg / snakke: vises med en gang, ingen ringing
+      if (CALL || !isAdult(memberById(md.from))) { try { mc.close(); } catch (e) {} return; }
+      CALL = { cid: md.cid, role: 'shown', member: md.from, peerDev: md.fromDev, video: !!md.video, state: 'live', mc: mc };
+      mc.answer();
+      mc.on('stream', s => { if (CALL && CALL.mc === mc) showRemote(s); });
+      mc.on('close', () => { if (CALL && CALL.mc === mc) endCall('', true); });
+      nightCheck(); callUI(); return;
+    }
     if (md.watch) {
       if (CALL) { try { mc.close(); } catch (e) {} return; }
       CALL = { role: 'watch', member: md.from, state: 'live', mc: mc, peerDev: md.fromDev };
@@ -460,7 +469,32 @@
     if (A.local) A.mc.answer(A.local); else A.mc.answer();
     showLocal();
   }
+  async function toggleShow(kind) {
+    const A = CALL; if (!A || A.role !== 'watch') return;
+    const was = A.show;
+    stopShow(true);
+    if (was === kind) { callUI(); return; }
+    let st;
+    try {
+      st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true },
+        video: kind === 'video' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
+    } catch (e) { toast(L('Fikk ikke bruke mikrofon/kamera', 'Нема пристап до микрофон/камера')); return; }
+    if (CALL !== A || !NET.peer) { st.getTracks().forEach(t => t.stop()); return; }
+    A.showCid = rid(8); A.show = kind; A.showStream = st;
+    A.showMc = NET.peer.call(peerIdOf(A.peerDev || 'hub'), st, { metadata: { show: 1, cid: A.showCid, video: kind === 'video', from: CFG.member, fromDev: CFG.hub ? 'hub' : CFG.dev } });
+    if (kind === 'video') { const v = $('lvid'); v.srcObject = st; v.play().catch(() => {}); show(v, true); }
+    callUI();
+  }
+  function stopShow(tell) {
+    const A = CALL; if (!A || !A.show) return;
+    if (tell) relay(A.peerDev || 'hub', { t: 'hangup', cid: A.showCid });
+    if (A.showMc) { try { A.showMc.close(); } catch (e) {} }
+    if (A.showStream) A.showStream.getTracks().forEach(t => t.stop());
+    A.show = null; A.showMc = null; A.showStream = null; A.showCid = null;
+    $('lvid').srcObject = null; show($('lvid'), false);
+  }
   function handleRelay(msg) {
+    if (msg && CALL && CALL.role === 'watch' && CALL.showCid && msg.cid === CALL.showCid) { stopShow(false); callUI(); toast(L('De la på', 'Тие спуштија')); return; }
     if (msg && msg.t === 'nowatch') { toast(L('Kameraet hjemme er ikke startet', 'Камерата дома не е вклучена')); return; }
     if (!msg || !CALL || msg.cid !== CALL.cid) return;
     if (CALL.role === 'caller' && (msg.t === 'decline' || msg.t === 'busy')) {
@@ -470,10 +504,12 @@
   }
   function endCall(reason, remote) {
     const A = CALL; if (!A) return;
+    if (A.role === 'watch') stopShow(!remote);
     CALL = null; ringtone(false); clearTimeout(A.timer);
     if (!remote) {
       if (A.role === 'caller') Object.keys(A.calls || {}).forEach(k => { const d = k.split(':')[0]; relay(d, { t: d === A.peerDev ? 'hangup' : 'cancel', cid: A.cid }); });
       else if (A.role === 'callee') relay(A.peerDev, { t: A.state === 'incoming' ? 'decline' : 'hangup', cid: A.cid });
+      else if (A.role === 'shown') relay(A.peerDev, { t: 'hangup', cid: A.cid });
     }
     if (A.calls) Object.keys(A.calls).forEach(d => { try { A.calls[d].close(); } catch (e) {} });
     if (A.mc) { try { A.mc.close(); } catch (e) {} }
@@ -493,18 +529,29 @@
     const m = memberById(A.member) || (A.role === 'watch' ? S.members.find(x => x.role === 'home') : null);
     $('callAv').outerHTML = avHtml(m).replace('class="av"', 'class="av" id="callAv"');
     $('callName').textContent = nm(m);
-    c.className = A.state === 'live' ? 'live' : '';
+    c.className = A.state === 'live' && !(A.role === 'shown' && !A.video) ? 'live' : '';
     $('rvid').className = A.role === 'watch' ? 'contain' : '';
     let b = '';
     if (A.state === 'incoming') {
       setCallStatus(A.video ? L('Videosamtale …', 'Видео повик …') : L('Ringer deg …', 'Те повикува …'));
       b = '<button class="cb end" data-c="end">✕</button><button class="cb ans" data-c="ans">✓</button>';
     } else {
-      if (A.state === 'live') setCallStatus(A.role === 'watch' ? L('Direkte fra hjemme', 'Во живо од дома') : L('Tilkoblet', 'Поврзано'));
-      if (A.role !== 'watch') b += '<button class="cb" data-c="mic">🎤</button>';
-      if (A.role !== 'watch' && A.local && A.local.getVideoTracks().length) b += '<button class="cb" data-c="cam">📷</button>';
-      b += '<button class="cb end" data-c="end">✕</button>';
-      if (A.role === 'watch') b += '<button class="cb ans" data-c="callhome">📞</button>';
+      if (A.role === 'watch') {
+        setCallStatus(A.show === 'video' ? L('Direkte hjemme · de SER og HØRER deg', 'Во живо · те гледаат и слушаат') :
+          A.show === 'audio' ? L('Direkte hjemme · de HØRER deg', 'Во живо · те слушаат') : L('Direkte hjemme · de ser deg ikke', 'Во живо · не те гледаат'));
+        b += '<button class="cb' + (A.show === 'audio' ? ' ans' : '') + '" data-c="talkme">🎤<small>' + L('Snakk', 'Зборувај') + '</small></button>' +
+          '<button class="cb' + (A.show === 'video' ? ' ans' : '') + '" data-c="showme">📷<small>' + L('Vis meg', 'Покажи ме') + '</small></button>' +
+          '<button class="cb end" data-c="end">✕</button>';
+      } else if (A.role === 'shown') {
+        const n = nm(m);
+        setCallStatus(A.video ? L(n + ' ser dere og vises her', n + ' ве гледа') : L(n + ' snakker til dere', n + ' ви зборува'));
+        b += '<button class="cb end" data-c="end">✕</button>';
+      } else {
+        if (A.state === 'live') setCallStatus(L('Tilkoblet', 'Поврзано'));
+        b += '<button class="cb" data-c="mic">🎤</button>';
+        if (A.local && A.local.getVideoTracks().length) b += '<button class="cb" data-c="cam">📷</button>';
+        b += '<button class="cb end" data-c="end">✕</button>';
+      }
     }
     $('callBtns').innerHTML = b;
   }
@@ -515,6 +562,8 @@
     else if (c === 'end') endCall('');
     else if (c === 'mic' && CALL.local) { const tr = CALL.local.getAudioTracks()[0]; if (tr) { tr.enabled = !tr.enabled; t.className = 'cb' + (tr.enabled ? '' : ' off'); } }
     else if (c === 'cam' && CALL.local) { const tr = CALL.local.getVideoTracks()[0]; if (tr) { tr.enabled = !tr.enabled; t.className = 'cb' + (tr.enabled ? '' : ' off'); } }
+    else if (c === 'talkme') toggleShow('audio');
+    else if (c === 'showme') toggleShow('video');
     else if (c === 'callhome') { const home = S.members.find(x => x.role === 'home'); endCall(''); if (home) setTimeout(() => startCall(home.id, true), 400); }
   });
   $('callTap').onclick = () => { $('rvid').play().catch(() => {}); show($('callTap'), false); };

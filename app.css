@@ -194,7 +194,7 @@ main{padding:4px 16px 110px;max-width:1100px;margin:0 auto}
 #call.live #callName{font-size:22px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 #call.live #callStatus{font-size:14px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 #callBtns{position:absolute;left:0;right:0;bottom:calc(30px + var(--sab));z-index:3;display:flex;justify-content:center}
-.cb{width:74px;height:74px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:30px;margin:0 12px;display:flex;align-items:center;justify-content:center}
+.cb{width:74px;height:74px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:30px;margin:0 12px;display:flex;flex-direction:column;line-height:1;align-items:center;justify-content:center}
 .cb.end{background:var(--bad)}
 .cb.ans{background:var(--ok)}
 .cb.off{background:#fff;color:#0d1117}
